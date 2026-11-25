@@ -22,3 +22,19 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# Local credentials and build outputs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+application-local.properties
+application-local.yml
+**/target/
+**/node_modules/
+**/build/
+**/dist/
+.idea/
+.vscode/
+*.iml
