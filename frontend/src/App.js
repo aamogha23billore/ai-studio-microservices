@@ -32,7 +32,7 @@ function App() {
         <div className="sidebar-bottom"><span className="local-dot"/> Local-first configuration<small>Spring AI · Ollama · React</small></div>
       </aside>
       <div className="app-container">
-        <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span><span className="model-pill">Llama 3.2 · Local</span></header>
+        <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
         <main className="workspace">
           <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
           {activeTab === 'image-generator' && <div className="notice">Image generation requires a configured provider. External providers are disabled by default to avoid charges.</div>}
