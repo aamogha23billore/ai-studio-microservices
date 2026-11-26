@@ -112,3 +112,15 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline
 .chat-composer textarea { min-height:65px; max-height:220px; }
 .composer-note { margin-bottom:0; }
 @media(max-width:760px){ .history-list{max-height:180px;} .chat-composer{flex-wrap:wrap;} .chat-composer textarea{flex-basis:100%;} }
+
+/* Keep account controls separate from scrollable history at all viewport heights. */
+.sidebar { overflow-y:auto; overflow-x:hidden; padding-top:20px; padding-bottom:16px; }
+.sidebar > .brand, .sidebar > .nav-label, .sidebar > .tabs, .sidebar > .account-panel { flex-shrink:0; }
+.sidebar .brand { padding-bottom:20px; }
+.sidebar .tab-btn { padding:10px 11px; }
+.history-panel { flex:1 0 145px; min-height:145px; margin-top:16px; }
+.history-panel > :not(.history-list) { flex-shrink:0; }
+.history-list { flex:1 1 auto; min-height:40px; }
+.account-panel { flex-shrink:0; margin-top:14px; padding:14px 8px 0; background:#0e1521; }
+.account-panel > span { display:block; line-height:1.5; }
+@media(max-width:760px) { .sidebar { overflow:visible; } .history-panel { flex:none; min-height:0; } .history-list { max-height:180px; } }
