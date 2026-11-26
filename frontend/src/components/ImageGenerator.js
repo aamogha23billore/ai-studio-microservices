@@ -8,11 +8,13 @@ function ImageGenerator() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const nextId = useRef(0);
+    const imageUrls = useRef(new Set());
 
     // Revoke object URLs on unmount to avoid memory leaks
     useEffect(() => {
         return () => {
-            images.forEach((img) => URL.revokeObjectURL(img.url));
+            imageUrls.current.forEach((url) => URL.revokeObjectURL(url));
+            imageUrls.current.clear();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -30,25 +32,27 @@ function ImageGenerator() {
             });
 
             if (!response.ok) {
+                if (response.status === 503) throw new Error("Image provider is unavailable or disabled.");
                 throw new Error(`Server responded with ${response.status}`);
             }
 
             const blob = await response.blob();
             const url = URL.createObjectURL(blob);
+            imageUrls.current.add(url);
             const id = nextId.current++;
 
             setImages((prev) => {
                 const updated = [{ id, url }, ...prev];
                 if (updated.length > MAX_IMAGES) {
                     const removed = updated.slice(MAX_IMAGES);
-                    removed.forEach((img) => URL.revokeObjectURL(img.url));
+                    removed.forEach((img) => { URL.revokeObjectURL(img.url); imageUrls.current.delete(img.url); });
                     return updated.slice(0, MAX_IMAGES);
                 }
                 return updated;
             });
         } catch (err) {
             console.error("Error generating image: ", err);
-            setError("Couldn't generate an image. Please check the backend is running and try again.");
+            setError(err.message === "Image provider is unavailable or disabled." ? err.message : "Could not generate an image. Check the service and try again.");
         } finally {
             setIsLoading(false);
         }
@@ -75,6 +79,7 @@ function ImageGenerator() {
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     onKeyDown={handleKeyDown}
+                    aria-label="Image prompt"
                     placeholder="A dragon reading a book in a library..."
                     disabled={isLoading}
                 />
@@ -83,7 +88,7 @@ function ImageGenerator() {
                 </button>
             </div>
 
-            {error && <div className="error-banner">{error}</div>}
+            {error && <div className="error-banner" role="alert">{error}</div>}
 
             <div className="image-grid">
                 {isLoading && (
