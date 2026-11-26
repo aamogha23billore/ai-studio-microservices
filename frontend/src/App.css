@@ -75,3 +75,9 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline
  .field-row { flex-direction:column; } .image-grid { gap:8px; }
 }
 @media(prefers-reduced-motion:reduce) { .spinner { animation:none; } }
+
+.account-panel { margin-top:auto; padding:16px 8px 0; border-top:1px solid var(--border); display:grid; gap:10px; overflow-wrap:anywhere; font-size:13px; }
+.account-logout { background:transparent; color:var(--muted); border:1px solid var(--border); padding:9px; border-radius:8px; }
+.account-logout:hover { color:var(--text); border-color:var(--accent); }
+.auth-status { min-height:100vh; display:grid; place-items:center; padding:24px; }
+.auth-status .tab-content { max-width:440px; }
