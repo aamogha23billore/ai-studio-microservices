@@ -14,6 +14,7 @@ function RecipeGenerator() {
 
         setIsLoading(true);
         setError('');
+        setRecipe('');
         try {
             const params = new URLSearchParams({
                 ingredients,
@@ -46,6 +47,7 @@ function RecipeGenerator() {
                     type="text"
                     value={ingredients}
                     onChange={(e) => setIngredients(e.target.value)}
+                    aria-label="Ingredients"
                     placeholder="Ingredients (comma separated) *"
                     disabled={isLoading}
                 />
@@ -53,6 +55,7 @@ function RecipeGenerator() {
                     type="text"
                     value={cuisine}
                     onChange={(e) => setCuisine(e.target.value)}
+                    aria-label="Cuisine type"
                     placeholder="Cuisine type (e.g. Italian, Thai...)"
                     disabled={isLoading}
                 />
@@ -60,6 +63,7 @@ function RecipeGenerator() {
                     type="text"
                     value={dietaryRestrictions}
                     onChange={(e) => setDietaryRestrictions(e.target.value)}
+                    aria-label="Dietary restrictions"
                     placeholder="Dietary restrictions (optional)"
                     disabled={isLoading}
                 />
@@ -68,14 +72,14 @@ function RecipeGenerator() {
                     onClick={createRecipe}
                     disabled={isLoading || !ingredients.trim()}
                 >
-                    {isLoading ? <span className="spinner" /> : 'Create Recipe'}
+                    {isLoading ? 'Creating recipe…' : 'Create Recipe'}
                 </button>
             </div>
 
-            {error && <div className="error-banner">{error}</div>}
+            {error && <div className="error-banner" role="alert">{error}</div>}
 
             {(recipe || isLoading) && (
-                <div className="output-card">
+                <div className="output-card" aria-live="polite">
                     {isLoading && !recipe ? (
                         <p className="placeholder-text">Cooking up something good...</p>
                     ) : (
