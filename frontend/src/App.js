@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './App.css';
+import useConversations from './useConversations';
 import { initializeAuth, accountName, signOut } from './auth';
 import ImageGenerator from './components/ImageGenerator';
 import ChatComponent from './components/ChatComponent';
@@ -21,6 +22,11 @@ function ToolIcon({ name }) {
 
 export function Workspace({ user = 'My account', onLogout = () => {} }) {
   const [activeTab, setActiveTab] = useState('chat');
+  const chat = useConversations();
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [deleting, setDeleting] = useState(null);
   const active = tools.find(tool => tool.id === activeTab);
   return (
     <div className="app-shell">
@@ -30,6 +36,17 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
         <nav className="tabs" aria-label="AI tools">
           {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}<small>{tool.detail}</small></span></button>)}
         </nav>
+        <div className="history-panel">
+          <button className="new-chat" disabled={chat.busy} onClick={()=>{chat.newChat();setActiveTab('chat');}}>＋ New chat</button>
+          <p className="nav-label">CHAT HISTORY</p>
+          <input type="text" aria-label="Search chats" placeholder="Search chats" value={search} onChange={e=>setSearch(e.target.value)}/>
+          <div className="history-list">
+            {chat.conversations.filter(c=>c.title.toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className={'history-row '+(c.id===chat.selected?'selected':'')}>
+              {editing===c.id ? <form className="history-edit" onSubmit={async e=>{e.preventDefault();if(titleDraft.trim()&&await chat.rename(c.id,titleDraft.trim()))setEditing(null);}}><input type="text" aria-label="Chat title" maxLength={120} value={titleDraft} onChange={e=>setTitleDraft(e.target.value)}/><button disabled={chat.busy}>Save</button><button type="button" onClick={()=>setEditing(null)}>Cancel</button></form> : deleting===c.id ? <div className="history-edit"><span>Delete this chat?</span><button disabled={chat.busy} onClick={async()=>{if(await chat.remove(c.id))setDeleting(null);}}>Delete</button><button onClick={()=>setDeleting(null)}>Cancel</button></div> : <><button className="history-title" disabled={chat.busy} title={c.title} onClick={()=>{setActiveTab('chat');chat.openChat(c.id);}}>{c.title}</button><button className="history-action" aria-label={'Rename '+c.title} disabled={chat.busy} onClick={()=>{setEditing(c.id);setTitleDraft(c.title);}}>✎</button><button className="history-action" aria-label={'Delete '+c.title} disabled={chat.busy} onClick={()=>setDeleting(c.id)}>×</button></>}
+            </div>)}
+            {!chat.conversations.length && <p className="history-empty">Your conversations will appear here.</p>}
+          </div>
+        </div>
         <div className="account-panel"><span>{user}</span><button className="account-logout" onClick={onLogout}>Sign out</button></div>
         
       </aside>
@@ -38,7 +55,7 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
         <main className="workspace">
           <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
           {activeTab === 'image-generator' && <div className="notice">Image generation is currently unavailable.</div>}
-          {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}><Component/></section>)}
+          {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent key={chat.selected || 'new'} messages={chat.messages} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component/>}</section>)}
           <footer className="app-footer">AI Studio <span>·</span> AI responses may contain mistakes. Verify important information.</footer>
         </main>
       </div>
