@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { authFetch } from '../auth';
 
 const MAX_IMAGES = 4;
 
@@ -25,7 +26,7 @@ function ImageGenerator() {
         setIsLoading(true);
         setError('');
         try {
-            const response = await fetch(`/generate-image`, {
+            const response = await authFetch(`/generate-image`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ prompt }),
