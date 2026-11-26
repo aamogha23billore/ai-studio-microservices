@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { authFetch } from '../auth';
 import { renderMarkdown } from "../utils/markdown";
 
 function RecipeGenerator() {
@@ -21,7 +22,7 @@ function RecipeGenerator() {
                 cuisine: cuisine.trim() || 'any',
                 dietaryRestrictions: dietaryRestrictions.trim(),
             });
-            const response = await fetch(`/recipe-creator?${params.toString()}`);
+            const response = await authFetch(`/recipe-creator?${params.toString()}`);
             if (!response.ok) {
                 throw new Error(`Server responded with ${response.status}`);
             }
