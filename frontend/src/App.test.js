@@ -1,15 +1,16 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import App from './App';
+import { Workspace } from './App';
+jest.mock('./auth', () => ({ authFetch: jest.fn(), initializeAuth: jest.fn(), accountName: jest.fn(), signOut: jest.fn() }));
 
 test('opens the chat workspace by default', () => {
-  render(<App />);
+  render(<Workspace />);
   expect(screen.getByRole('heading', { name: 'AI Chat' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Ask AI' })).toBeVisible();
 });
 
 test('switches to the image workspace and shows the provider notice', () => {
-  render(<App />);
+  render(<Workspace />);
   fireEvent.click(screen.getByRole('button', { name: /Image Studio/ }));
   expect(screen.getByRole('heading', { name: 'Image Studio' })).toBeInTheDocument();
-  expect(screen.getByText(/External providers are disabled/)).toBeVisible();
+  expect(screen.getByText(/Image generation is currently unavailable/)).toBeVisible();
 });
