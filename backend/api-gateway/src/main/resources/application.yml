@@ -21,6 +21,10 @@ spring:
               predicates:
                 - Path=/ask-ai,/recipe-creator
                 - Method=GET
+            - id: conversations
+              uri: ${TEXT_SERVICE_URL:http://localhost:9091}
+              predicates:
+                - Path=/api/conversations,/api/conversations/**
             - id: image-service
               uri: ${IMAGE_SERVICE_URL:http://localhost:9092}
               predicates:
