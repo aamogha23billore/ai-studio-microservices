@@ -10,7 +10,7 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 @Configuration
 public class GatewaySecurity {
     @Bean
-    SecurityWebFilterChain gatewaySecurity(ServerHttpSecurity http) {
+    SecurityWebFilterChain gatewaySecurityFilterChain(ServerHttpSecurity http) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
             .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
             .authorizeExchange(a -> a.pathMatchers("/actuator/health","/actuator/health/**").permitAll().anyExchange().authenticated())
