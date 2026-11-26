@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './App.css';
+import { initializeAuth, accountName, signOut } from './auth';
 import ImageGenerator from './components/ImageGenerator';
 import ChatComponent from './components/ChatComponent';
 import RecipeGenerator from './components/RecipeGenerator';
@@ -18,7 +19,7 @@ function ToolIcon({ name }) {
   </svg>;
 }
 
-function App() {
+export function Workspace({ user = 'My account', onLogout = () => {} }) {
   const [activeTab, setActiveTab] = useState('chat');
   const active = tools.find(tool => tool.id === activeTab);
   return (
@@ -29,18 +30,29 @@ function App() {
         <nav className="tabs" aria-label="AI tools">
           {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}<small>{tool.detail}</small></span></button>)}
         </nav>
+        <div className="account-panel"><span>{user}</span><button className="account-logout" onClick={onLogout}>Sign out</button></div>
         
       </aside>
       <div className="app-container">
         <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
         <main className="workspace">
           <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
-          {activeTab === 'image-generator' && <div className="notice">Image generation requires a configured provider. External providers are disabled by default to avoid charges.</div>}
+          {activeTab === 'image-generator' && <div className="notice">Image generation is currently unavailable.</div>}
           {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}><Component/></section>)}
           <footer className="app-footer">AI Studio <span>·</span> AI responses may contain mistakes. Verify important information.</footer>
         </main>
       </div>
     </div>
   );
+}
+function App() {
+  const [status, setStatus] = useState('loading');
+  useEffect(() => {
+    let active = true;
+    initializeAuth().then(ok => { if (active) setStatus(ok ? 'ready' : 'error'); }).catch(() => { if (active) setStatus('error'); });
+    return () => { active = false; };
+  }, []);
+  if (status !== 'ready') return <main className="auth-status"><div className="tab-content"><h1>AI Studio</h1><p>{status === 'loading' ? 'Connecting to your account…' : 'Unable to connect to sign-in. Check the identity service and try again.'}</p>{status === 'error' && <button className="primary-btn" onClick={() => window.location.reload()}>Retry</button>}</div></main>;
+  return <Workspace user={accountName()} onLogout={signOut}/>;
 }
 export default App;
