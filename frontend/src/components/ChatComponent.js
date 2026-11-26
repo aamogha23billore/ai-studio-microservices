@@ -12,6 +12,7 @@ function ChatComponent() {
 
         setIsLoading(true);
         setError('');
+        setChatResponse('');
         try {
             const response = await fetch(`/ask-ai?prompt=${encodeURIComponent(prompt)}`);
             if (!response.ok) {
@@ -46,22 +47,23 @@ function ChatComponent() {
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     onKeyDown={handleKeyDown}
+                    aria-label="Your AI prompt"
                     placeholder="Ask the AI something..."
                     disabled={isLoading}
                 />
                 <button className="primary-btn" onClick={askAI} disabled={isLoading || !prompt.trim()}>
-                    {isLoading ? <span className="spinner" /> : 'Ask AI'}
+                    {isLoading ? 'Generating…' : 'Ask AI'}
                 </button>
             </div>
 
-            {error && <div className="error-banner">{error}</div>}
+            {error && <div className="error-banner" role="alert">{error}</div>}
 
             {(chatResponse || isLoading) && (
-                <div className="output-card">
+                <div className="output-card" aria-live="polite">
                     {isLoading && !chatResponse ? (
                         <p className="placeholder-text">Thinking...</p>
                     ) : (
-                        <p
+                        <div
                             className="chat-response"
                             dangerouslySetInnerHTML={{ __html: renderMarkdown(chatResponse) }}
                         />
