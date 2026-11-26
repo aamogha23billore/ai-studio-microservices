@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { authFetch } from '../auth';
 import { renderMarkdown } from "../utils/markdown";
 
 function ChatComponent() {
@@ -14,7 +15,7 @@ function ChatComponent() {
         setError('');
         setChatResponse('');
         try {
-            const response = await fetch(`/ask-ai?prompt=${encodeURIComponent(prompt)}`);
+            const response = await authFetch(`/ask-ai?prompt=${encodeURIComponent(prompt)}`);
             if (!response.ok) {
                 throw new Error(`Server responded with ${response.status}`);
             }
