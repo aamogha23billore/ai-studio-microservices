@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Workspace } from './App';
+import { authFetch } from './auth';
+beforeEach(() => authFetch.mockResolvedValue({ok:true,status:200,json:async()=>[]}));
 jest.mock('./auth', () => ({ authFetch: jest.fn(), initializeAuth: jest.fn(), accountName: jest.fn(), signOut: jest.fn() }));
 
 test('opens the chat workspace by default', () => {
