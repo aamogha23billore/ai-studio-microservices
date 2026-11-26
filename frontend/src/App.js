@@ -29,7 +29,7 @@ function App() {
         <nav className="tabs" aria-label="AI tools">
           {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}<small>{tool.detail}</small></span></button>)}
         </nav>
-        <div className="sidebar-bottom"><span className="local-dot"/> Local-first configuration<small>Spring AI · Ollama · React</small></div>
+        
       </aside>
       <div className="app-container">
         <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
