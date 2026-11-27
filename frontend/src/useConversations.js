@@ -8,6 +8,35 @@ async function request(path = '', method = 'GET', body) {
   if (!response.ok) throw new Error('Request failed (' + response.status + ').');
   return response.status === 204 ? null : response.json();
 }
+async function streamReply(id, content, signal, onToken) {
+  const response = await authFetch('/api/conversations/'+id+'/messages/stream', {
+    method:'POST', headers:{'Content-Type':'application/json','Accept':'text/event-stream'},
+    body:JSON.stringify({content}), signal
+  });
+  if(!response.ok || !response.body) throw new Error('Stream failed ('+response.status+').');
+  const reader=response.body.getReader();
+  const decoder=new TextDecoder();
+  let buffer='', answer='', done=false;
+  try {
+    while(!done){
+      const part=await reader.read();
+      if(part.done) break;
+      buffer+=decoder.decode(part.value,{stream:true});
+      let boundary;
+      while((boundary=buffer.indexOf('\n\n'))!==-1){
+        const frame=buffer.slice(0,boundary); buffer=buffer.slice(boundary+2);
+        const type=frame.split('\n').find(line=>line.startsWith('event: '))?.slice(7);
+        const data=frame.split('\n').find(line=>line.startsWith('data: '))?.slice(6)||'';
+        const text=new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0)));
+        if(type==='token'){answer+=text;onToken(answer);}
+        if(type==='error') throw new Error(text);
+        if(type==='done'){done=true;break;}
+      }
+    }
+    if(!done) throw new Error('Stream interrupted. Reload history before retrying.');
+    return answer;
+  } finally { await reader.cancel().catch(()=>{}); reader.releaseLock(); }
+}
 export default function useConversations() {
   const [conversations, setConversations] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -16,6 +45,9 @@ export default function useConversations() {
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
   const lock = useRef(false);
+  const controller = useRef(null);
+  const [streamingText,setStreamingText]=useState('');
+  const [generating,setGenerating]=useState(false);
   const refresh = useCallback(async () => { setConversations(await request()); }, []);
   useEffect(() => { let active = true; request().then(data=>{if(active)setConversations(data);}).catch(()=>{if(active)setError('Could not load conversation history.');}); return ()=>{active=false;}; }, []);
   async function perform(action) {
@@ -36,8 +68,15 @@ export default function useConversations() {
         id=created.id; setSelected(id); setConversations(prev=>[created,...prev]);
       }
       setPending(content);
-      const answer=await request('/'+id+'/messages','POST',{content});
-      setMessages(prev=>[...prev,{id:'local-user-'+Date.now(),role:'user',content},{id:'local-ai-'+Date.now(),role:'assistant',content:answer.content}]);
+      const abort=new AbortController();
+      controller.current=abort; setGenerating(true); setStreamingText('');
+      let answer;
+      try { answer=await streamReply(id,content,abort.signal,setStreamingText); }
+      catch(e) {
+        if(abort.signal.aborted) { setError('Generation stopped. Reload history to check saved messages.'); return; }
+        throw e;
+      } finally { controller.current=null; setGenerating(false); setStreamingText(''); }
+      setMessages(prev=>[...prev,{id:'local-user-'+Date.now(),role:'user',content},{id:'local-ai-'+Date.now(),role:'assistant',content:answer}]);
       setPending('');
       // The message is committed; a failed refresh must not prompt duplicate submission.
       try { setMessages(await request('/'+id+'/messages')); await refresh(); }
@@ -46,5 +85,5 @@ export default function useConversations() {
   }
   function rename(id,title) { return perform(async()=>{await request('/'+id,'PATCH',{title});setConversations(prev=>prev.map(c=>c.id===id?{...c,title}:c));await refresh();}); }
   function remove(id) { return perform(async()=>{await request('/'+id,'DELETE');setConversations(prev=>prev.filter(c=>c.id!==id));if(selected===id){setSelected(null);setMessages([]);}await refresh();}); }
-  return {conversations,selected,messages,busy,pending,error,newChat,openChat,reload,send,rename,remove};
+  return {conversations,selected,messages,busy,pending,error,newChat,openChat,reload,send,rename,remove,streamingText,generating,stop:()=>controller.current?.abort()};
 }
