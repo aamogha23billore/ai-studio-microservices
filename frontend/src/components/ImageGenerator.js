@@ -33,7 +33,8 @@ function ImageGenerator() {
             });
 
             if (!response.ok) {
-                if (response.status === 503) throw new Error("Image provider is unavailable or disabled.");
+                if (response.status === 429) throw new Error("Another image is being generated. Try again shortly.");
+                if (response.status === 503) throw new Error("Local image server is unavailable. Start Stable Diffusion and try again.");
                 throw new Error(`Server responded with ${response.status}`);
             }
 
@@ -53,7 +54,7 @@ function ImageGenerator() {
             });
         } catch (err) {
             console.error("Error generating image: ", err);
-            setError(err.message === "Image provider is unavailable or disabled." ? err.message : "Could not generate an image. Check the service and try again.");
+            setError(err.message || "Could not generate an image.");
         } finally {
             setIsLoading(false);
         }
@@ -71,7 +72,7 @@ function ImageGenerator() {
         <div className="panel">
             <div className="panel-header">
                 <h2>Generate Image</h2>
-                <p className="panel-subtitle">Describe what you want to see, and the AI will paint it.</p>
+                <p className="panel-subtitle">Describe your image. Local generation may take several minutes.</p>
             </div>
 
             <div className="field-row">
@@ -83,6 +84,7 @@ function ImageGenerator() {
                     aria-label="Image prompt"
                     placeholder="A dragon reading a book in a library..."
                     disabled={isLoading}
+                    maxLength={4000}
                 />
                 <button className="primary-btn" onClick={generateImage} disabled={isLoading || !prompt.trim()}>
                     {isLoading ? <span className="spinner" /> : 'Generate'}
@@ -98,9 +100,7 @@ function ImageGenerator() {
                     </div>
                 )}
                 {images.map((img) => (
-                    <div className="image-slot" key={img.id}>
-                        <img src={img.url} alt="AI generated" />
-                    </div>
+                    <div key={img.id}><div className="image-slot"><img src={img.url} alt="AI generated" /></div><a className="copy-response" href={img.url} download={`ai-studio-${img.id}.png`}>Download PNG</a></div>
                 ))}
                 {[...Array(emptySlots)].map((_, index) => (
                     <div key={`empty-${index}`} className="image-slot empty-image-slot" />
