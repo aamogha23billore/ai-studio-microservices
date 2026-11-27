@@ -73,7 +73,7 @@ export default function useConversations() {
       let answer;
       try { answer=await streamReply(id,content,abort.signal,setStreamingText); }
       catch(e) {
-        if(abort.signal.aborted) { setError('Generation stopped. Reload history to check saved messages.'); return; }
+        if(abort.signal.aborted) { try { setMessages(await request('/'+id+'/messages')); await refresh(); } catch { /* Manual reload remains available. */ } setError('Generation stopped in this browser. A response that finished before cancellation may already be saved.'); return; }
         throw e;
       } finally { controller.current=null; setGenerating(false); setStreamingText(''); }
       setMessages(prev=>[...prev,{id:'local-user-'+Date.now(),role:'user',content},{id:'local-ai-'+Date.now(),role:'assistant',content:answer}]);
