@@ -54,7 +54,6 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
         <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
         <main className="workspace">
           <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
-          {activeTab === 'image-generator' && <div className="notice">Image generation is currently unavailable.</div>}
           {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent messages={chat.messages} streamingText={chat.streamingText} generating={chat.generating} onStop={chat.stop} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component/>}</section>)}
           <footer className="app-footer">AI Studio <span>·</span> AI responses may contain mistakes. Verify important information.</footer>
         </main>
