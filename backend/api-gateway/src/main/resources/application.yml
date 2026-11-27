@@ -26,6 +26,8 @@ spring:
               predicates:
                 - Path=/api/conversations,/api/conversations/**
             - id: image-service
+              metadata:
+                response-timeout: 610000
               uri: ${IMAGE_SERVICE_URL:http://localhost:9092}
               predicates:
                 - Path=/generate-image
