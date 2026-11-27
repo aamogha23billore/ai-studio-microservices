@@ -31,5 +31,6 @@
         "post.logout.redirect.uris": "http://localhost:3000/*"
       }
     }
-  ]
+  ],
+  "loginTheme": "ai-studio"
 }
