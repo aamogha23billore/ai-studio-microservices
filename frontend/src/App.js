@@ -31,10 +31,10 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><div><strong>AI Studio</strong><small>LOCAL AI WORKSPACE</small></div></div>
+        <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><div><strong>AI Studio</strong></div></div>
         <p className="nav-label">WORKSPACE</p>
         <nav className="tabs" aria-label="AI tools">
-          {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}<small>{tool.detail}</small></span></button>)}
+          {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}</span></button>)}
         </nav>
         <div className="history-panel">
           <button className="new-chat" disabled={chat.busy} onClick={()=>{chat.newChat();setActiveTab('chat');}}>＋ New chat</button>
@@ -47,7 +47,7 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
             {!chat.conversations.length && <p className="history-empty">Your conversations will appear here.</p>}
           </div>
         </div>
-        <div className="account-panel"><span>{user}</span><button className="account-logout" onClick={onLogout}>Sign out</button></div>
+        <div className="account-panel"><span className="account-avatar" aria-hidden="true">{user.trim().charAt(0).toUpperCase()}</span><span className="account-name" title={user}>{user}</span><button className="account-logout" onClick={onLogout} title="Sign out" aria-label="Sign out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m12-9h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg></button></div>
         
       </aside>
       <div className="app-container">
