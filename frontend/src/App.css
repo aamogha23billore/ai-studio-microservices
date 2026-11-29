@@ -148,3 +148,18 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline
 .chat-heading span { flex-shrink:0; }
 .chat-transcript,.chat-message,.chat-response { min-width:0; }
 .chat-response pre { max-width:100%; overflow-x:auto; }
+
+.doc-upload{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;background:#0d1623;border:1px solid var(--border);border-radius:12px}
+.doc-upload label{flex-basis:100%;font-weight:600;font-size:14px}.doc-upload small{font-weight:400;color:var(--muted);margin-left:10px}
+.doc-upload input{flex:1;min-width:0;max-width:100%;color:var(--muted);font:inherit;font-size:13px}
+.doc-upload input::file-selector-button{background:var(--raised);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:8px;margin-right:8px}
+.doc-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:20px;margin-top:24px}
+.doc-list,.doc-question{min-width:0}.doc-layout h3{font-size:15px;overflow-wrap:anywhere;margin:0 0 14px}
+.doc-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.doc-list-heading .copy-response{margin:0 0 12px}
+.doc-item{display:flex;flex-wrap:wrap;align-items:center;gap:5px;border:1px solid var(--border);border-radius:9px;margin-bottom:8px;padding:5px}
+.doc-item.selected{border-color:#489c81;background:var(--accent-dark)}.doc-select{flex:1;min-width:0;text-align:left;background:transparent;border:0;color:var(--text);padding:9px}
+.doc-select strong,.doc-select small{display:block;overflow-wrap:anywhere}.doc-select strong{font-size:13px}.doc-select small{color:var(--muted);font-size:11px;margin-top:5px}
+.doc-delete,.doc-confirm button{background:transparent;color:var(--muted);border:0;padding:7px}.doc-confirm{width:100%;font-size:12px}
+.doc-status{display:flex;align-items:center;gap:8px;color:var(--accent);font-size:13px}
+.doc-answer{white-space:pre-wrap;line-height:1.7;font-size:14px}.doc-sources{margin-top:22px}.doc-sources details{border-top:1px solid var(--border);padding:10px 0;font-size:13px}.doc-sources summary{cursor:pointer;color:var(--accent)}.doc-sources p{line-height:1.6;color:var(--muted)}
+@media(max-width:760px){.doc-layout{grid-template-columns:1fr}.sidebar .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
