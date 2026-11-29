@@ -62,7 +62,7 @@ public class DocumentRepository {
                     FROM document_chunks c JOIN documents d ON d.id = c.document_id
                     WHERE d.id = ? AND d.owner_id = ?
                 ), query AS (
-                    SELECT plainto_tsquery('english', ?) AS terms
+                    SELECT to_tsquery('english', COALESCE(NULLIF(array_to_string(tsvector_to_array(to_tsvector('english', ?)), ' | '), ''), '')) AS terms
                 ), semantic AS (
                     SELECT id, row_number() OVER (ORDER BY similarity DESC, chunk_index) AS rank
                     FROM scoped WHERE similarity >= 0.25
@@ -86,5 +86,17 @@ public class DocumentRepository {
                 LIMIT 4
                 """, (rs, row) -> new Source(rs.getInt("page_number"), rs.getInt("chunk_index"),
                         rs.getString("content"), rs.getDouble("similarity")), vector, id, owner, question);
+    }
+
+    public List<Source> smallDocumentContext(String owner, UUID id, String vector) {
+        return jdbc.query("""
+                SELECT c.page_number, c.chunk_index, c.content,
+                       1 - (c.embedding <=> CAST(? AS vector)) AS similarity
+                FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                WHERE d.id = ? AND d.owner_id = ?
+                  AND (SELECT count(*) FROM document_chunks x WHERE x.document_id = d.id) <= 8
+                ORDER BY c.chunk_index
+                """, (rs, row) -> new Source(rs.getInt("page_number"), rs.getInt("chunk_index"),
+                        rs.getString("content"), rs.getDouble("similarity")), vector, id, owner);
     }
 }
