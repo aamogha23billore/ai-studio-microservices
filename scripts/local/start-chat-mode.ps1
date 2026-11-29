@@ -1,0 +1,15 @@
+. "$PSScriptRoot/common.ps1"
+Assert-Clean
+Get-Command mvn.cmd,npm.cmd,ollama,docker -ErrorAction Stop | Out-Null
+$line = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^CHAT_DB_PASSWORD=' } | Select-Object -First 1
+if (!$line) { throw 'CHAT_DB_PASSWORD missing from deployment/docker/.env' }
+Start-Infra
+if (!(Test-Port 11434)) {
+    Start-Owned 'ollama' $Root 'ollama serve'
+    Wait-Port 11434
+}
+Start-Java 'api-gateway' 8095 256
+$env:CHAT_DB_PASSWORD = $line.Substring('CHAT_DB_PASSWORD='.Length)
+try { Start-Java 'ai-text-service' 9091 512 }
+finally { Remove-Item Env:CHAT_DB_PASSWORD -ErrorAction SilentlyContinue }
+Start-Frontend
