@@ -25,6 +25,16 @@ spring:
               uri: ${TEXT_SERVICE_URL:http://localhost:9091}
               predicates:
                 - Path=/api/conversations,/api/conversations/**
+            - id: documents
+              uri: ${TEXT_SERVICE_URL:http://localhost:9091}
+              predicates:
+                - Path=/api/documents,/api/documents/**
+              metadata:
+                response-timeout: 3600000
+              filters:
+                - name: RequestSize
+                  args:
+                    maxSize: 11MB
             - id: image-service
               metadata:
                 response-timeout: 610000
