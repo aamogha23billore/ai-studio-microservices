@@ -24,7 +24,7 @@ function Wait-Port([int]$Port, [int]$Seconds = 180) {
         if (Test-Port $Port) { return }
         Start-Sleep -Seconds 2
     } while ((Get-Date) -lt $deadline)
-    throw "Port $Port did not open. Check the service terminal."
+    throw "Port $Port did not open. Check logs in $State."
 }
 function Start-Owned([string]$Name,[string]$Directory,[string]$Command) {
     $record = Join-Path $State "$Name.json"
@@ -36,7 +36,12 @@ function Start-Owned([string]$Name,[string]$Directory,[string]$Command) {
         }
         Remove-Item $record
     }
-    $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ' + $Command) -WorkingDirectory $Directory -PassThru
+    $launcher = Join-Path $State "$Name.cmd"
+    $log = Join-Path $State "$Name.log"
+    # Use a batch file to avoid nested cmd.exe argument quoting.
+    @('@echo off', "title AI Studio - $Name", "call $Command > `"$log`" 2>&1", 'exit /b %errorlevel%') | Set-Content $launcher -Encoding ASCII
+    Write-Host "Starting $Name (log: $log)"
+    $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""' + $launcher + '""') -WorkingDirectory $Directory -PassThru
     @{Id=$p.Id;StartTicks=$p.StartTime.ToUniversalTime().Ticks.ToString()} | ConvertTo-Json | Set-Content $record
 }
 function Test-DockerReady {
@@ -57,9 +62,11 @@ function Start-Infra {
         } while ((Get-Date) -lt $deadline)
         if (!(Test-DockerReady)) { throw 'Docker did not become ready.' }
     }
+    Write-Host 'Starting PostgreSQL and Keycloak...'
     Push-Location $Compose
-    try { & docker compose up -d; if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed.' } }
+    try { $ErrorActionPreference = 'Continue'; & docker compose up -d; if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed.' } }
     finally { Pop-Location }
+    Write-Host 'Waiting for Keycloak readiness...'
     Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration'
 }
 function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
