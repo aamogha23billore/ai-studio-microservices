@@ -10,3 +10,7 @@ REVOKE CONNECT ON DATABASE ai_chat FROM PUBLIC;
 SQL
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname ai_chat --file /opt/ai-studio/enable-vector.sql
+
+if [ -n "${IMAGE_DB_PASSWORD:-}" ]; then
+    sh /opt/ai-studio/ensure-image-db.sh
+fi
