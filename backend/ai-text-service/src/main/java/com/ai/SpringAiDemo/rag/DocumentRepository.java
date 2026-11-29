@@ -53,15 +53,38 @@ public class DocumentRepository {
                 Boolean.class, id, owner));
     }
 
-    public List<Source> search(String owner, UUID id, String vector) {
+    public List<Source> search(String owner, UUID id, String vector, String question) {
         return jdbc.query("""
-                SELECT c.page_number, c.chunk_index, c.content,
-                       1 - (c.embedding <=> CAST(? AS vector)) AS similarity
-                FROM document_chunks c JOIN documents d ON d.id = c.document_id
-                WHERE d.id = ? AND d.owner_id = ?
-                ORDER BY similarity DESC, c.chunk_index
+                WITH scoped AS (
+                    SELECT c.id, c.page_number, c.chunk_index, c.content,
+                           1 - (c.embedding <=> CAST(? AS vector)) AS similarity,
+                           to_tsvector('english', c.content) AS terms
+                    FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                    WHERE d.id = ? AND d.owner_id = ?
+                ), query AS (
+                    SELECT plainto_tsquery('english', ?) AS terms
+                ), semantic AS (
+                    SELECT id, row_number() OVER (ORDER BY similarity DESC, chunk_index) AS rank
+                    FROM scoped WHERE similarity >= 0.25
+                    ORDER BY similarity DESC, chunk_index LIMIT 12
+                ), lexical AS (
+                    SELECT s.id, row_number() OVER (
+                        ORDER BY ts_rank_cd(s.terms, q.terms) DESC, s.chunk_index
+                    ) AS rank
+                    FROM scoped s CROSS JOIN query q
+                    WHERE s.terms @@ q.terms
+                    ORDER BY ts_rank_cd(s.terms, q.terms) DESC, s.chunk_index LIMIT 12
+                ), fused AS (
+                    SELECT COALESCE(v.id, l.id) AS id,
+                           COALESCE(1.0 / (60 + v.rank), 0) +
+                           COALESCE(1.0 / (60 + l.rank), 0) AS score
+                    FROM semantic v FULL OUTER JOIN lexical l ON l.id = v.id
+                )
+                SELECT s.page_number, s.chunk_index, s.content, s.similarity
+                FROM fused f JOIN scoped s ON s.id = f.id
+                ORDER BY f.score DESC, s.similarity DESC, s.chunk_index
                 LIMIT 4
                 """, (rs, row) -> new Source(rs.getInt("page_number"), rs.getInt("chunk_index"),
-                        rs.getString("content"), rs.getDouble("similarity")), vector, id, owner);
+                        rs.getString("content"), rs.getDouble("similarity")), vector, id, owner, question);
     }
 }
