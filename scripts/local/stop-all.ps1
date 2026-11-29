@@ -10,8 +10,7 @@ foreach ($file in Get-ChildItem $State -Filter '*.json') {
     Remove-Item $file.FullName
 }
 if ((Test-Port 11434) -and (Get-Command ollama -ErrorAction SilentlyContinue)) { & ollama stop llama3.2:1b }
-& docker info --format '{{.ServerVersion}}' 2>$null
-if ($LASTEXITCODE -eq 0) {
+if (Test-DockerReady) {
     Push-Location $Compose
     try { & docker compose stop; if ($LASTEXITCODE -ne 0) { throw 'Compose stop failed.' } }
     finally { Pop-Location }
