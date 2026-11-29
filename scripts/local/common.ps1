@@ -39,19 +39,23 @@ function Start-Owned([string]$Name,[string]$Directory,[string]$Command) {
     $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ' + $Command) -WorkingDirectory $Directory -PassThru
     @{Id=$p.Id;StartTicks=$p.StartTime.ToUniversalTime().Ticks.ToString()} | ConvertTo-Json | Set-Content $record
 }
+function Test-DockerReady {
+    # Windows PowerShell may turn native stderr into a terminating error.
+    $ErrorActionPreference = 'Continue'
+    & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
 function Start-Infra {
-    & docker info --format '{{.ServerVersion}}' 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    if (!(Test-DockerReady)) {
         $desktop = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
         if (!(Test-Path $desktop)) { throw 'Start Docker Desktop manually first.' }
         Start-Process $desktop
         $deadline=(Get-Date).AddSeconds(180)
         do {
             Start-Sleep -Seconds 4
-            & docker info --format '{{.ServerVersion}}' 2>$null
-            if ($LASTEXITCODE -eq 0) { break }
+            if (Test-DockerReady) { break }
         } while ((Get-Date) -lt $deadline)
-        if ($LASTEXITCODE -ne 0) { throw 'Docker did not become ready.' }
+        if (!(Test-DockerReady)) { throw 'Docker did not become ready.' }
     }
     Push-Location $Compose
     try { & docker compose up -d; if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed.' } }
