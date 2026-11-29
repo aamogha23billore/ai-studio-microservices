@@ -133,6 +133,28 @@ Exercised on Windows with AMD Ryzen 7 5700U, integrated Radeon graphics and appr
 
 These settings are development tuning values, not production capacity benchmarks or total process-memory limits. A full stress test, automated security suite and production deployment have not been completed. Keycloak runs in development mode.
 
+## Memory and Docker optimization
+
+Designed for a resource-constrained 16 GB Windows laptop, the platform separates text and image inference to avoid loading both models simultaneously.
+
+| Optimization | Before | After |
+|---|---|---|
+| Docker / WSL2 reported memory ceiling | 7.43 GiB | 2.84 GiB (approximately 62% lower) |
+| Keycloak maximum Java heap | 768 MiB | 512 MiB |
+| WSL2 configuration | Default allocation | 3 GiB RAM, 4 virtual CPUs, 2 GiB swap; gradual memory reclamation configured |
+| Application lifecycle | Manual service startup | Automated chat/image modes, status and shutdown |
+
+Additional resource-management measures:
+
+- Bounded Spring Boot JVM heaps: gateway and image service 256 MiB each, text service 512 MiB.
+- Quantized local models: Llama 3.2 1B and Stable Diffusion 1.5 Q4_0; Vulkan-capable image inference.
+- Ollama idle keep-alive configured to 60 seconds; explicit model unloading on mode changes and shutdown.
+- Stable Diffusion weight residency and staging TTLs configured to 60 and 30 seconds respectively; one concurrent image request and 256×256 generation defaults.
+- Docker Compose readiness checks, persistent PostgreSQL volumes, and isolated database roles; stopped unrelated containers during local testing.
+- PowerShell port-conflict checks, per-service logs and tracked process-tree cleanup.
+
+Observed local measurements (individual snapshots, not controlled benchmarks): 3.06 GiB free RAM in chat mode, 2.65 GiB in image mode, and 5.90 GiB after automated chat shutdown (2.84 GiB more than the chat-mode snapshot). The approximately 62% figure refers to the reported Docker memory ceiling, not actual application RAM consumption or inference speed. Automated image startup was verified by listening ports; isolated end-to-end image generation and download were also tested.
+
 ## Roadmap
 
 - Persistent image history and user-scoped media storage.
