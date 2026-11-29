@@ -1,0 +1,76 @@
+$ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$State = Join-Path $Root '.local-run'
+$Compose = Join-Path $Root 'deployment/docker'
+New-Item -ItemType Directory -Force $State | Out-Null
+
+function Test-Port([int]$Port) {
+    return [bool](Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+}
+function Wait-Http([string]$Url, [int]$Seconds = 180) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 3
+            if ($response.StatusCode -eq 200) { return }
+        } catch {}
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Service not ready: $Url. Check its terminal."
+}
+function Wait-Port([int]$Port, [int]$Seconds = 180) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        if (Test-Port $Port) { return }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Port $Port did not open. Check the service terminal."
+}
+function Start-Owned([string]$Name,[string]$Directory,[string]$Command) {
+    $record = Join-Path $State "$Name.json"
+    if (Test-Path $record) {
+        $old = Get-Content $record -Raw | ConvertFrom-Json
+        $p = Get-Process -Id $old.Id -ErrorAction SilentlyContinue
+        if ($p -and $p.StartTime.ToUniversalTime().Ticks.ToString() -eq $old.StartTicks) {
+            throw "$Name is already managed. Run stop-all.ps1 first."
+        }
+        Remove-Item $record
+    }
+    $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ' + $Command) -WorkingDirectory $Directory -PassThru
+    @{Id=$p.Id;StartTicks=$p.StartTime.ToUniversalTime().Ticks.ToString()} | ConvertTo-Json | Set-Content $record
+}
+function Start-Infra {
+    & docker info --format '{{.ServerVersion}}' 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        $desktop = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
+        if (!(Test-Path $desktop)) { throw 'Start Docker Desktop manually first.' }
+        Start-Process $desktop
+        $deadline=(Get-Date).AddSeconds(180)
+        do {
+            Start-Sleep -Seconds 4
+            & docker info --format '{{.ServerVersion}}' 2>$null
+            if ($LASTEXITCODE -eq 0) { break }
+        } while ((Get-Date) -lt $deadline)
+        if ($LASTEXITCODE -ne 0) { throw 'Docker did not become ready.' }
+    }
+    Push-Location $Compose
+    try { & docker compose up -d; if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed.' } }
+    finally { Pop-Location }
+    Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration'
+}
+function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
+    Start-Owned $Name (Join-Path $Root "backend/$Name") "mvn.cmd spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx$($Heap)m"
+    Wait-Port $Port
+}
+function Start-Frontend {
+    $env:BROWSER='none'
+    try { Start-Owned 'frontend' (Join-Path $Root 'frontend') 'npm.cmd start' }
+    finally { Remove-Item Env:BROWSER -ErrorAction SilentlyContinue }
+    Wait-Http 'http://localhost:3000'
+    Write-Host 'Open http://localhost:3000' -ForegroundColor Green
+}
+function Assert-Clean {
+    foreach ($port in @(3000,8095,9091,9092,7860)) {
+        if (Test-Port $port) { throw "Port $port already in use. Stop existing application services first." }
+    }
+}
