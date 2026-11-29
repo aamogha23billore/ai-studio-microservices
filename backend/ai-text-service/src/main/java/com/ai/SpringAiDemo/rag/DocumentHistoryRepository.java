@@ -56,7 +56,7 @@ public class DocumentHistoryRepository {
             Array scores = rs.getArray("source_scores");
             try {
                 return new Stored(rs.getLong("id"), rs.getString("question"), rs.getString("answer"),
-                        rs.getString("created_at"), (Integer[]) chunks.getArray(), (Double[]) scores.getArray());
+                        rs.getObject("created_at", java.time.OffsetDateTime.class).toInstant().toString(), (Integer[]) chunks.getArray(), (Double[]) scores.getArray());
             } finally {
                 chunks.free();
                 scores.free();
