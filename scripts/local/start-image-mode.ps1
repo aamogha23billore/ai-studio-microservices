@@ -10,9 +10,18 @@ if (Test-Port 11434) {
     & ollama stop llama3.2:1b
     if ($LASTEXITCODE -ne 0) { throw 'Could not unload Ollama model.' }
 }
+$passwordLine = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^IMAGE_DB_PASSWORD=' } | Select-Object -First 1
+if (!$passwordLine -or !($passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim())) { throw 'Configure IMAGE_DB_PASSWORD in deployment/docker/.env first.' }
 Start-Infra
+Push-Location $Compose
+try {
+    & docker compose exec -T postgres sh /opt/ai-studio/ensure-image-db.sh
+    if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
+} finally { Pop-Location }
 Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 256 -H 256 --steps 10' -f $server,$model)
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
-Start-Java 'image-service' 9092 256
+$env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
+try { Start-Java 'image-service' 9092 256 }
+finally { Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine -ErrorAction SilentlyContinue }
 Start-Frontend
