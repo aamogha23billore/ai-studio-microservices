@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { authFetch } from '../auth';
 
-const api = (process.env.REACT_APP_API_BASE_URL || 'http://localhost:8095').replace(/\/$/, '') + '/api/documents';
+const api = '/api/documents';
 async function request(path = '', options = {}) {
   const response = await authFetch(api + path, options);
   if (!response.ok) {
