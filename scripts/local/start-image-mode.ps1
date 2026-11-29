@@ -11,7 +11,7 @@ if (Test-Port 11434) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not unload Ollama model.' }
 }
 Start-Infra
-Start-Owned 'stable-diffusion' (Split-Path $server) ('""{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 256 -H 256 --steps 10"' -f $server,$model)
+Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 256 -H 256 --steps 10' -f $server,$model)
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
 Start-Java 'image-service' 9092 256
