@@ -44,4 +44,24 @@ public class DocumentRepository {
     public boolean delete(String owner, UUID id) {
         return jdbc.update("DELETE FROM documents WHERE id = ? AND owner_id = ?", id, owner) == 1;
     }
+
+    public record Source(int pageNumber, int chunkIndex, String content, double similarity) {}
+
+    public boolean exists(String owner, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM documents WHERE id = ? AND owner_id = ?)",
+                Boolean.class, id, owner));
+    }
+
+    public List<Source> search(String owner, UUID id, String vector) {
+        return jdbc.query("""
+                SELECT c.page_number, c.chunk_index, c.content,
+                       1 - (c.embedding <=> CAST(? AS vector)) AS similarity
+                FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                WHERE d.id = ? AND d.owner_id = ?
+                ORDER BY similarity DESC, c.chunk_index
+                LIMIT 4
+                """, (rs, row) -> new Source(rs.getInt("page_number"), rs.getInt("chunk_index"),
+                        rs.getString("content"), rs.getDouble("similarity")), vector, id, owner);
+    }
 }
