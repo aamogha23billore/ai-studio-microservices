@@ -20,14 +20,17 @@ public class DocumentController {
     private final LocalEmbeddingService embeddings;
     private final DocumentRepository documents;
     private final DocumentQuestionService questionService;
+    private final DocumentHistoryRepository history;
     private final Semaphore ingestion = new Semaphore(1);
 
     public DocumentController(PdfExtractionService pdfs, LocalEmbeddingService embeddings,
-                              DocumentRepository documents, DocumentQuestionService questionService) {
+                              DocumentRepository documents, DocumentQuestionService questionService,
+                              DocumentHistoryRepository history) {
         this.pdfs = pdfs;
         this.embeddings = embeddings;
         this.documents = documents;
         this.questionService = questionService;
+        this.history = history;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -83,6 +86,16 @@ public class DocumentController {
     @PostMapping(value = "/{id}/ask", consumes = MediaType.APPLICATION_JSON_VALUE)
     public DocumentQuestionService.Answer ask(@AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id, @RequestBody QuestionRequest request) {
-        return questionService.ask(jwt.getSubject(), id, request.question());
+        var answer = questionService.ask(jwt.getSubject(), id, request.question());
+        history.save(jwt.getSubject(), id, request.question().strip(), answer);
+        return answer;
+    }
+
+    @GetMapping("/{id}/history")
+    public List<DocumentHistoryRepository.Entry> history(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        if (!documents.exists(jwt.getSubject(), id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found.");
+        }
+        return history.list(jwt.getSubject(), id);
     }
 }
