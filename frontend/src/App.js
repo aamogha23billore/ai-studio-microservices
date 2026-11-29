@@ -6,9 +6,12 @@ import ImageGenerator from './components/ImageGenerator';
 import ChatComponent from './components/ChatComponent';
 import RecipeGenerator from './components/RecipeGenerator';
 
+import DocumentStudio from './components/DocumentStudio';
+
 const tools = [
   { id: 'chat', label: 'AI Chat', detail: 'Ask, explore and learn', icon: 'chat', component: ChatComponent },
   { id: 'image-generator', label: 'Image Studio', detail: 'Create visual concepts', icon: 'image', component: ImageGenerator },
+  { id: 'documents', label: 'Document Studio', detail: 'Explore your PDF documents', icon: 'document', component: DocumentStudio },
   { id: 'recipe-generator', label: 'Recipe Lab', detail: 'Turn ingredients into ideas', icon: 'recipe', component: RecipeGenerator },
 ];
 
@@ -16,6 +19,7 @@ function ToolIcon({ name }) {
   return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {name === 'chat' && <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.7-4.2A8.5 8.5 0 1 1 21 11.5Z"/>}
     {name === 'image' && <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></>}
+    {name === 'document' && <><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></>}
     {name === 'recipe' && <><path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M20 3c-4 2-5 5-5 9h5M20 3v18"/></>}
   </svg>;
 }
@@ -54,7 +58,7 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
         <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
         <main className="workspace">
           <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
-          {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent messages={chat.messages} streamingText={chat.streamingText} generating={chat.generating} onStop={chat.stop} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component/>}</section>)}
+          {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent messages={chat.messages} streamingText={chat.streamingText} generating={chat.generating} onStop={chat.stop} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component active={id === activeTab}/>}</section>)}
           <footer className="app-footer">AI Studio <span>·</span> AI responses may contain mistakes. Verify important information.</footer>
         </main>
       </div>
