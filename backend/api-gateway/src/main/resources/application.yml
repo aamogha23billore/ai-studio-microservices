@@ -35,6 +35,10 @@ spring:
                 - name: RequestSize
                   args:
                     maxSize: 11MB
+            - id: image-history
+              uri: ${IMAGE_SERVICE_URL:http://localhost:9092}
+              predicates:
+                - Path=/api/images,/api/images/**
             - id: image-service
               metadata:
                 response-timeout: 610000
