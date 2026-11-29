@@ -41,8 +41,7 @@ public class DocumentQuestionService {
             } catch (IllegalStateException ex) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Embedding provider unavailable.");
             }
-            var sources = documents.search(owner, id, vector).stream()
-                    .filter(s -> s.similarity() >= 0.25).toList();
+            var sources = documents.search(owner, id, vector, question.strip());
             if (sources.isEmpty()) {
                 return new Answer("I could not find relevant information in this document.", List.of());
             }
