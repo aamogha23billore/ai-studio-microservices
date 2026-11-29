@@ -8,3 +8,5 @@ CREATE ROLE ai_chat LOGIN PASSWORD :'chat_password';
 CREATE DATABASE ai_chat OWNER ai_chat;
 REVOKE CONNECT ON DATABASE ai_chat FROM PUBLIC;
 SQL
+
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname ai_chat --file /opt/ai-studio/enable-vector.sql
