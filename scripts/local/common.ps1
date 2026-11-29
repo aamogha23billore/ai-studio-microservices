@@ -59,7 +59,7 @@ function Start-Infra {
     Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration'
 }
 function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
-    Start-Owned $Name (Join-Path $Root "backend/$Name") "mvn.cmd spring-boot:run -Dspring-boot.run.jvmArguments=-Xmx$($Heap)m"
+    Start-Owned $Name (Join-Path $Root "backend/$Name") "mvn.cmd spring-boot:run `"-Dspring-boot.run.jvmArguments=-Xmx$($Heap)m -Duser.timezone=UTC`""
     Wait-Port $Port
 }
 function Start-Frontend {
