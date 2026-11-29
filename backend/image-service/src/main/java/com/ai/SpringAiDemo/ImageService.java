@@ -46,7 +46,7 @@ public class ImageService {
             if(result==null || result.data()==null || result.data().isEmpty() || result.data().getFirst().b64_json()==null)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Empty image provider response");
             byte[] png=Base64.getDecoder().decode(result.data().getFirst().b64_json());
-            if(png.length<8 || png.length>8000000 || png[0]!=(byte)137 || png[1]!=80 || png[2]!=78 || png[3]!=71)
+            if(png.length<8 || png.length>2097152 || png[0]!=(byte)137 || png[1]!=80 || png[2]!=78 || png[3]!=71 || png[4]!=13 || png[5]!=10 || png[6]!=26 || png[7]!=10)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Invalid PNG response");
             return png;
         } catch(RestClientException e) {
