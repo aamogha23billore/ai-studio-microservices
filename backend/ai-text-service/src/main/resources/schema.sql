@@ -37,3 +37,17 @@ CREATE TABLE IF NOT EXISTS document_chunks (
 );
 -- Exact cosine search for small user-scoped collections; add ANN indexing
 -- only after measuring retrieval performance on larger collections.
+
+-- Persistent document Q&A; deleting a document removes its answer history.
+CREATE TABLE IF NOT EXISTS document_answers (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    question VARCHAR(500) NOT NULL,
+    answer TEXT NOT NULL,
+    source_chunks INTEGER[] NOT NULL,
+    source_scores DOUBLE PRECISION[] NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (cardinality(source_chunks) = cardinality(source_scores))
+);
+CREATE INDEX IF NOT EXISTS document_answers_document_recent_idx
+    ON document_answers(document_id, id DESC);
