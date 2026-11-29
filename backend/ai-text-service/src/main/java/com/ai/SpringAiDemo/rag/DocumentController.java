@@ -19,13 +19,15 @@ public class DocumentController {
     private final PdfExtractionService pdfs;
     private final LocalEmbeddingService embeddings;
     private final DocumentRepository documents;
+    private final DocumentQuestionService questionService;
     private final Semaphore ingestion = new Semaphore(1);
 
     public DocumentController(PdfExtractionService pdfs, LocalEmbeddingService embeddings,
-                              DocumentRepository documents) {
+                              DocumentRepository documents, DocumentQuestionService questionService) {
         this.pdfs = pdfs;
         this.embeddings = embeddings;
         this.documents = documents;
+        this.questionService = questionService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -74,5 +76,13 @@ public class DocumentController {
         if (!documents.delete(jwt.getSubject(), id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found.");
         }
+    }
+
+    public record QuestionRequest(String question) {}
+
+    @PostMapping(value = "/{id}/ask", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public DocumentQuestionService.Answer ask(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id, @RequestBody QuestionRequest request) {
+        return questionService.ask(jwt.getSubject(), id, request.question());
     }
 }
