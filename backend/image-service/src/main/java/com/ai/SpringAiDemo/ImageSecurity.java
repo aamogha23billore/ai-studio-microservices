@@ -25,7 +25,7 @@ public class ImageSecurity {
     private UrlBasedCorsConfigurationSource imageCors() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of("http://localhost:3000","http://127.0.0.1:3000","http://localhost:8095","http://127.0.0.1:8095"));
-        config.setAllowedMethods(List.of("POST","OPTIONS"));
+        config.setAllowedMethods(List.of("GET","POST","DELETE","OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization","Content-Type","Accept"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**",config);
