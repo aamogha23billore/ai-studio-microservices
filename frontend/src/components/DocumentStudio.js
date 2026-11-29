@@ -17,6 +17,8 @@ export default function DocumentStudio({ active }) {
   const [file, setFile] = useState(null);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null);
@@ -28,6 +30,18 @@ export default function DocumentStudio({ active }) {
     finally { setBusy(''); }
   }, []);
   useEffect(() => { if (active) load(); }, [active, load]);
+  async function openDocument(id) {
+    if (busy) return;
+    setSelected(id); setAnswer(null); setQuestion(''); setConfirm(null);
+    setHistory([]); setCopied(false); setBusy('Loading question history'); setError('');
+    try { setHistory(await request('/' + id + '/history')); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(''); }
+  }
+  async function copyAnswer() {
+    try { await navigator.clipboard.writeText(answer.answer); setCopied(true); }
+    catch { setError('Clipboard unavailable. Select and copy the answer manually.'); }
+  }
   async function upload(e) {
     e.preventDefault();
     if (!file || busy) return;
@@ -38,17 +52,18 @@ export default function DocumentStudio({ active }) {
     try {
       const body = new FormData(); body.append('file', file);
       const doc = await request('', { method:'POST', body });
-      setDocs(old => [doc, ...old]); setSelected(doc.id); setAnswer(null);
+      setDocs(old => [doc, ...old]); setSelected(doc.id); setAnswer(null); setHistory([]); setQuestion(''); setCopied(false);
       setFile(null); if (input.current) input.current.value = '';
     } catch(e) { setError(e.message); }
     finally { setBusy(''); }
   }
   async function ask(e) {
     e.preventDefault(); if (!selected || !question.trim() || busy) return;
-    setBusy('Searching document and generating answer'); setError(''); setAnswer(null);
+    setBusy('Searching document and generating answer'); setError(''); setAnswer(null); setCopied(false);
     try {
       const data = await request('/' + selected + '/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:question.trim()})});
       setAnswer(data);
+      setHistory(await request('/' + selected + '/history'));
     } catch(e) { setError(e.message); }
     finally { setBusy(''); }
   }
@@ -58,7 +73,7 @@ export default function DocumentStudio({ active }) {
     try {
       await request('/' + id, {method:'DELETE'});
       setDocs(old => old.filter(d => d.id !== id));
-      if (selected === id) {setSelected(null); setAnswer(null);}
+      if (selected === id) {setSelected(null); setAnswer(null); setHistory([]);}
       setConfirm(null);
     } catch(e) {setError(e.message);}
     finally {setBusy('');}
@@ -77,13 +92,14 @@ export default function DocumentStudio({ active }) {
       <div className="doc-list"><div className="doc-list-heading"><h3>My documents</h3><button className="copy-response" disabled={!!busy} onClick={load}>Refresh</button></div>
         {!docs.length && <p className="placeholder-text">No documents indexed yet.</p>}
         {docs.map(d=><div key={d.id} className={'doc-item '+(selected===d.id?'selected':'')}>
-          <button className="doc-select" disabled={!!busy} onClick={()=>{setSelected(d.id);setAnswer(null);setQuestion('');setConfirm(null);}}><strong>{d.filename}</strong><small>{d.pageCount} pages · {d.chunkCount} chunks</small></button>
+          <button className="doc-select" disabled={!!busy} onClick={()=>openDocument(d.id)}><strong>{d.filename}</strong><small>{d.pageCount} pages · {d.chunkCount} chunks</small></button>
           {confirm===d.id ? <div className="doc-confirm"><button disabled={!!busy} onClick={()=>remove(d.id)}>Delete</button><button disabled={!!busy} onClick={()=>setConfirm(null)}>Cancel</button></div> : <button className="doc-delete" disabled={!!busy} aria-label={'Delete '+d.filename} onClick={()=>setConfirm(d.id)}>×</button>}
         </div>)}
       </div>
       <div className="doc-question"><h3>{current ? current.filename : 'Ask your document'}</h3>
         <form className="field-stack" onSubmit={ask}><label>Your question<textarea value={question} maxLength={500} disabled={!current || !!busy} onChange={e=>setQuestion(e.target.value)} placeholder="What are the main points of this document?"/></label><button className="primary-btn" disabled={!current || !question.trim() || !!busy}>Ask document</button></form>
-        {answer && <div className="output-card"><p className="output-label">DOCUMENT ANSWER</p><div className="doc-answer">{answer.answer}</div>
+        {current && history.length > 0 && <details className="output-card"><summary>Question history · {history.length} recent answers</summary>{history.map(entry=><button key={entry.id} className="doc-select" style={{display:"block",width:"100%"}} disabled={!!busy} onClick={()=>{setQuestion(entry.question);setAnswer(entry);setCopied(false);}}><strong>{entry.question}</strong><small>{entry.createdAt}</small></button>)}</details>}
+        {answer && <div className="output-card"><p className="output-label">DOCUMENT ANSWER</p><div className="doc-answer">{answer.answer}</div><button className="copy-response" onClick={copyAnswer}>{copied ? "Copied" : "Copy answer"}</button>
           {!!answer.sources?.length && <div className="doc-sources"><h3>Retrieved source excerpts</h3>{answer.sources.map(s=><details key={s.chunkIndex}><summary>Page {s.pageNumber} · similarity {Number(s.similarity).toFixed(2)}</summary><p>{s.content}</p></details>)}</div>}
         </div>}
       </div>
