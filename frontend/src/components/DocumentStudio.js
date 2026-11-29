@@ -2,6 +2,13 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { authFetch } from '../auth';
 
 const api = '/api/documents';
+const historyDate = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium', timeStyle: 'short'
+});
+function formatCreatedAt(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : historyDate.format(date);
+}
 async function request(path = '', options = {}) {
   const response = await authFetch(api + path, options);
   if (!response.ok) {
@@ -98,7 +105,7 @@ export default function DocumentStudio({ active }) {
       </div>
       <div className="doc-question"><h3>{current ? current.filename : 'Ask your document'}</h3>
         <form className="field-stack" onSubmit={ask}><label>Your question<textarea value={question} maxLength={500} disabled={!current || !!busy} onChange={e=>setQuestion(e.target.value)} placeholder="What are the main points of this document?"/></label><button className="primary-btn" disabled={!current || !question.trim() || !!busy}>Ask document</button></form>
-        {current && history.length > 0 && <details className="output-card"><summary>Question history · {history.length} recent answers</summary>{history.map(entry=><button key={entry.id} className="doc-select" style={{display:"block",width:"100%"}} disabled={!!busy} onClick={()=>{setQuestion(entry.question);setAnswer(entry);setCopied(false);}}><strong>{entry.question}</strong><small>{entry.createdAt}</small></button>)}</details>}
+        {current && history.length > 0 && <details className="output-card"><summary>Question history · {history.length} recent answers</summary>{history.map(entry=><button key={entry.id} className="doc-select" style={{display:"block",width:"100%"}} disabled={!!busy} onClick={()=>{setQuestion(entry.question);setAnswer(entry);setCopied(false);}}><strong>{entry.question}</strong><small>{formatCreatedAt(entry.createdAt)}</small></button>)}</details>}
         {answer && <div className="output-card"><p className="output-label">DOCUMENT ANSWER</p><div className="doc-answer">{answer.answer}</div><button className="copy-response" onClick={copyAnswer}>{copied ? "Copied" : "Copy answer"}</button>
           {!!answer.sources?.length && <div className="doc-sources"><h3>Retrieved source excerpts</h3>{answer.sources.map(s=><details key={s.chunkIndex}><summary>Page {s.pageNumber} · similarity {Number(s.similarity).toFixed(2)}</summary><p>{s.content}</p></details>)}</div>}
         </div>}
