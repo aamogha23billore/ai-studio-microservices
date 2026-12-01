@@ -41,7 +41,7 @@ public class ImageService {
         try {
             var result = client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
-                .body(Map.of("prompt",prompt.strip(),"size","256x256","n",1,"response_format","b64_json"))
+                .body(Map.of("prompt",prompt.strip(),"size","512x512","n",1,"response_format","b64_json"))
                 .retrieve().body(ImageResponse.class);
             if(result==null || result.data()==null || result.data().isEmpty() || result.data().getFirst().b64_json()==null)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Empty image provider response");
