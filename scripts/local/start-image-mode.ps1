@@ -3,7 +3,7 @@ param([string]$ImageRoot = (Join-Path $HOME 'Desktop/local-image-test'))
 Assert-Clean
 Get-Command mvn.cmd,npm.cmd,docker -ErrorAction Stop | Out-Null
 $server = Join-Path $ImageRoot 'stable-diffusion-cpp/sd-server.exe'
-$model = Join-Path $ImageRoot 'models/sd-v1-5-Q4_0.gguf'
+$model = Join-Path $ImageRoot 'models/sd-v1-5-Q8_0.gguf'
 if (!(Test-Path $server) -or !(Test-Path $model)) { throw 'Stable Diffusion executable or model not found. Specify -ImageRoot.' }
 if (Test-Port 11434) {
     Get-Command ollama -ErrorAction Stop | Out-Null
@@ -18,7 +18,7 @@ try {
     & docker compose exec -T postgres sh /opt/ai-studio/ensure-image-db.sh
     if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
 } finally { Pop-Location }
-Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 256 -H 256 --steps 10' -f $server,$model)
+Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --vae-tiling --seed -1' -f $server,$model)
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
