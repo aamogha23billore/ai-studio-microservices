@@ -1,7 +1,7 @@
 param([string]$ImageRoot = (Join-Path $HOME 'Desktop/local-image-test'), [switch]$LowMemory)
 . "$PSScriptRoot/common.ps1"
 Assert-Clean
-Get-Command java.exe,mvn.cmd,npm.cmd,docker -ErrorAction Stop | Out-Null
+Get-Command java.exe,mvn.cmd,npm.cmd,node.exe,docker -ErrorAction Stop | Out-Null
 $server = Join-Path $ImageRoot 'stable-diffusion-cpp/sd-server.exe'
 $model = Join-Path $ImageRoot 'models/sd-v1-5-Q8_0.gguf'
 if (!(Test-Path $server) -or !(Test-Path $model)) { throw 'Stable Diffusion executable or model not found. Specify -ImageRoot.' }
@@ -16,6 +16,7 @@ $rabbitLine = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match
 if (!$rabbitLine -or !($rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim())) { throw 'Configure RABBITMQ_PASSWORD in deployment/docker/.env first.' }
 Build-Java 'api-gateway'
 Build-Java 'image-service'
+Build-Frontend
 Start-Infra
 Push-Location $Compose
 try {
