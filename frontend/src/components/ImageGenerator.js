@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { authFetch } from '../auth';
 
 const PAGE_SIZE = 12;
-const GALLERY_POLL_MS = 5000;
-const RECOVERY_WINDOW_MS = 11 * 60 * 1000;
+const JOB_POLL_MS = 1500;
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 async function checkedFetch(path, options) {
@@ -14,7 +13,9 @@ async function checkedFetch(path, options) {
             429: 'Another image is being generated. Try again shortly.',
             503: 'Image Service is unavailable. Start Image Mode and try again.'
         };
-        throw new Error(messages[response.status] || 'Image request failed (' + response.status + ').');
+        const error = new Error(messages[response.status] || 'Image request failed (' + response.status + ').');
+        error.status = response.status;
+        throw error;
     }
     return response;
 }
@@ -67,21 +68,39 @@ export default function ImageGenerator({ active }) {
     const [error, setError] = useState('');
     const [galleryError, setGalleryError] = useState('');
     const lock = useRef(false);
-    const [watchUntil, setWatchUntil] = useState(0);
-
-    // A dev proxy or browser connection may close before local inference saves its PNG.
-    // Reconcile the gallery independently of the long-running POST; never retry the POST automatically.
+    const [job, setJob] = useState(null);
+    const jobId = job?.id;
+    const running = job && !['completed','failed','cancelled'].includes(job.status);
     useEffect(() => {
-        if (!active || !watchUntil) return;
-        const timer = setInterval(() => {
-            if (Date.now() >= watchUntil) {
-                setWatchUntil(0);
-                return;
+        if (!jobId || !running) return;
+        const controller = new AbortController();
+        let timer;
+        async function poll() {
+            try {
+                const response = await checkedFetch('/api/images/jobs/' + jobId, {signal:controller.signal});
+                const next = await response.json();
+                if (controller.signal.aborted) return;
+                setJob(next); setError('');
+                if (next.status === 'completed') {
+                    setPage(0); setRevision(n=>n+1); setBusy(''); lock.current=false; return;
+                }
+                if (next.status === 'failed' || next.status === 'cancelled') {
+                    setError(next.error || 'Generation did not complete.');
+                    setBusy(''); lock.current=false; return;
+                }
+            } catch(e) {
+                if (controller.signal.aborted) return;
+                if (e.status === 404) {
+                    setError('Job is no longer available. Check your gallery.');
+                    setJob(null); setBusy(''); lock.current=false; setRevision(n=>n+1); return;
+                }
+                setError('Progress connection interrupted. Reconnecting…');
             }
-            setRevision(n => n + 1);
-        }, GALLERY_POLL_MS);
-        return () => clearInterval(timer);
-    }, [active, watchUntil]);
+            if (!controller.signal.aborted) timer=setTimeout(poll, JOB_POLL_MS);
+        }
+        poll();
+        return () => { controller.abort(); clearTimeout(timer); };
+    }, [jobId, running]);
 
     useEffect(() => {
         if (!active) return;
@@ -102,20 +121,16 @@ export default function ImageGenerator({ active }) {
     async function generate(e) {
         e.preventDefault();
         if (!prompt.trim() || lock.current) return;
-        lock.current = true; setBusy('Generating and saving image'); setError('');
-        setPage(0); setWatchUntil(Date.now() + RECOVERY_WINDOW_MS);
+        lock.current=true; setBusy('Submitting image job'); setError(''); setJob(null);
         try {
             const response = await checkedFetch('/generate-image', {
-                method: 'POST', headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({prompt:prompt.trim()})
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({prompt:prompt.trim()})
             });
-            await response.blob();
-            setPage(0); setRevision(n=>n+1); setWatchUntil(0);
-        } catch (e) {
-            setRevision(n=>n+1);
-            setError(e.message + ' If the request was interrupted, the gallery will continue checking for saved images automatically.');
-        }
-        finally { lock.current=false; setBusy(''); }
+            const next = await response.json();
+            if (!next.id) throw new Error('Job ID missing.');
+            setPage(0); setJob(next); setBusy('Generating');
+        } catch(e) { setError(e.message); setBusy(''); lock.current=false; }
     }
 
     async function remove(id) {
@@ -134,7 +149,12 @@ export default function ImageGenerator({ active }) {
             <input type="text" value={prompt} onChange={e=>setPrompt(e.target.value)} aria-label="Image prompt" placeholder="A dragon reading a book in a library..." disabled={!!busy} maxLength={4000}/>
             <button className="primary-btn" disabled={!!busy || !prompt.trim()}>Generate</button>
         </form>
-        {busy && <p className="doc-status" role="status"><span className="spinner"/> {busy}…</p>}
+        {job && job.status !== 'failed' && job.status !== 'cancelled' && <div className="image-progress" role="status">
+            <div className="image-progress-heading"><strong>{job.status==='completed'?'Image ready':({queued:'Queued',waiting:'Waiting for inference',preparing:'Preparing model',conditioning:'Processing prompt',sampling:'Diffusion sampling',vae_decode:'Decoding image',encoding:'Encoding PNG',saving:'Saving image'}[job.stage] || 'Generating image')}</strong><span>{job.status==='completed'?'100%':job.stage==='sampling' && job.total>0 && job.completed!=null?Math.round(100*job.completed/job.total)+'% of sampling':''}</span></div>
+            {job.status==='completed'?<progress max={100} value={100}/>:job.stage==='sampling' && job.total>0 && job.completed!=null?<progress max={job.total} value={Math.min(job.completed,job.total)}/>:<progress/>}
+            <small>{job.stage==='sampling' && job.total>0 && job.completed!=null?'Step '+job.completed+' of '+job.total:job.status==='completed'?'Saved to your gallery.':'Working — completion time varies by stage.'}</small>
+        </div>}
+        {busy && (!job || busy==='Deleting image') && <p className="doc-status" role="status"><span className="spinner"/> {busy}…</p>}
         {error && <div className="error-banner" role="alert">{error}</div>}
         <div className="gallery-heading"><h2>My image gallery</h2><button className="copy-response" disabled={!!busy || loading} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
         {galleryError && <div className="error-banner" role="alert">{galleryError}</div>}
