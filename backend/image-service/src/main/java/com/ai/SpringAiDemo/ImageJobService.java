@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ImageJobService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ImageJobService.class);
     private final RestClient client;
     private final ImageHistoryRepository history;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -102,6 +103,18 @@ public class ImageJobService {
             }
             throw new IllegalStateException("Generation timed out.");
         } catch (Exception ex) {
+            // Do not log prompts, response bodies, credentials or image payloads.
+            if (ex instanceof org.springframework.web.client.RestClientResponseException http) {
+                log.error("Image job {} failed: provider HTTP status {}", id, http.getStatusCode());
+            } else {
+                log.error("Image job {} failed: {}", id, ex.getClass().getName());
+                for (var frame : ex.getStackTrace()) {
+                    if (frame.getClassName().startsWith("com.ai.")) {
+                        log.error("Failure location: {}", frame);
+                        break;
+                    }
+                }
+            }
             job.state = new Status(id,"failed","failed",null,null,null,"Image generation did not complete. Check local inference logs.");
             if (nativeId!=null && !terminal) {
                 try { client.post().uri("/sdcpp/v1/jobs/{id}/cancel",nativeId).retrieve().toBodilessEntity(); }
