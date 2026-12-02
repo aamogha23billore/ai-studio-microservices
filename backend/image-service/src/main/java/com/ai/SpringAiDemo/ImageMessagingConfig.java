@@ -80,13 +80,56 @@ public class ImageMessagingConfig {
     }
 
     @Bean
-    ApplicationRunner verifyImageBroker(RabbitAdmin admin) {
+    org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer imageJobConsumer(
+            @org.springframework.beans.factory.annotation.Qualifier("imageRabbitConnectionFactory")
+            org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory,
+            ImageJobService jobs) {
+        var container = new org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer(connectionFactory);
+        container.setQueueNames(QUEUE);
+        container.setConcurrentConsumers(1);
+        container.setMaxConcurrentConsumers(1);
+        container.setPrefetchCount(1);
+        container.setAcknowledgeMode(org.springframework.amqp.core.AcknowledgeMode.AUTO);
+        container.setDefaultRequeueRejected(false);
+        container.setAutoStartup(false);
+        container.setMessageListener((org.springframework.amqp.core.MessageListener) message -> {
+            UUIDHolder.consume(message, jobs);
+        });
+        return container;
+    }
+
+    private static class UUIDHolder {
+        static void consume(org.springframework.amqp.core.Message message, ImageJobService jobs) {
+            java.util.UUID id;
+            try {
+                if (message.getBody().length != 36) throw new IllegalArgumentException();
+                id = java.util.UUID.fromString(new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException ex) {
+                throw new org.springframework.amqp.AmqpRejectAndDontRequeueException("Invalid job identifier");
+            }
+            try {
+                jobs.process(id);
+            } catch (org.springframework.dao.DataAccessException ex) {
+                try { Thread.sleep(5000); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                throw new org.springframework.amqp.ImmediateRequeueAmqpException("Database unavailable",ex);
+            }
+        }
+    }
+
+    @Bean
+    ApplicationRunner verifyImageBroker(RabbitAdmin admin,
+            @org.springframework.beans.factory.annotation.Qualifier("imageJobConsumer")
+            org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer consumer,
+            ImageOutboxDispatcher dispatcher) {
         return args -> {
             admin.initialize();
             if (admin.getQueueInfo(QUEUE) == null || admin.getQueueInfo(DEAD_QUEUE) == null) {
                 throw new IllegalStateException("Image job queues are unavailable.");
             }
             org.slf4j.LoggerFactory.getLogger(ImageMessagingConfig.class).info("Image broker queues verified");
+            consumer.start();
+            dispatcher.start();
         };
     }
 }
