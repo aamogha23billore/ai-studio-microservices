@@ -36,11 +36,11 @@ public class ImageMessagingConfig {
 
     @Bean
     org.springframework.amqp.rabbit.connection.CachingConnectionFactory imageRabbitConnectionFactory(
-            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.host}") String host,
-            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.port}") int port,
-            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.username}") String username,
-            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.password}") String password,
-            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.virtual-host}") String virtualHost) {
+            @org.springframework.beans.factory.annotation.Value("${AI_IMAGE_BROKER_HOST:127.0.0.1}") String host,
+            @org.springframework.beans.factory.annotation.Value("${AI_IMAGE_BROKER_PORT:5673}") int port,
+            @org.springframework.beans.factory.annotation.Value("${AI_IMAGE_BROKER_USER:ai_studio}") String username,
+            @org.springframework.beans.factory.annotation.Value("${RABBITMQ_PASSWORD:}") String password,
+            @org.springframework.beans.factory.annotation.Value("${AI_IMAGE_BROKER_VHOST:ai_studio}") String virtualHost) {
         if (password == null || password.isBlank()) {
             throw new IllegalStateException("Image broker password is missing.");
         }
