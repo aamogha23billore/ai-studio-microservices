@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { authFetch } from '../auth';
 
 const PAGE_SIZE = 12;
+const GALLERY_POLL_MS = 5000;
+const RECOVERY_WINDOW_MS = 11 * 60 * 1000;
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 async function checkedFetch(path, options) {
@@ -65,11 +67,26 @@ export default function ImageGenerator({ active }) {
     const [error, setError] = useState('');
     const [galleryError, setGalleryError] = useState('');
     const lock = useRef(false);
+    const [watchUntil, setWatchUntil] = useState(0);
+
+    // A dev proxy or browser connection may close before local inference saves its PNG.
+    // Reconcile the gallery independently of the long-running POST; never retry the POST automatically.
+    useEffect(() => {
+        if (!active || !watchUntil) return;
+        const timer = setInterval(() => {
+            if (Date.now() >= watchUntil) {
+                setWatchUntil(0);
+                return;
+            }
+            setRevision(n => n + 1);
+        }, GALLERY_POLL_MS);
+        return () => clearInterval(timer);
+    }, [active, watchUntil]);
 
     useEffect(() => {
         if (!active) return;
         const controller = new AbortController();
-        setLoading(true); setGalleryError(''); setImages([]);
+        setLoading(true); setGalleryError('');
         checkedFetch('/api/images?page=' + page, { signal: controller.signal })
             .then(response => response.json())
             .then(rows => {
@@ -86,14 +103,18 @@ export default function ImageGenerator({ active }) {
         e.preventDefault();
         if (!prompt.trim() || lock.current) return;
         lock.current = true; setBusy('Generating and saving image'); setError('');
+        setPage(0); setWatchUntil(Date.now() + RECOVERY_WINDOW_MS);
         try {
             const response = await checkedFetch('/generate-image', {
                 method: 'POST', headers: {'Content-Type':'application/json'},
                 body: JSON.stringify({prompt:prompt.trim()})
             });
             await response.blob();
-            setPage(0); setRevision(n=>n+1);
-        } catch (e) { setError(e.message); }
+            setPage(0); setRevision(n=>n+1); setWatchUntil(0);
+        } catch (e) {
+            setRevision(n=>n+1);
+            setError(e.message + ' If the request was interrupted, the gallery will continue checking for saved images automatically.');
+        }
         finally { lock.current=false; setBusy(''); }
     }
 
@@ -117,7 +138,7 @@ export default function ImageGenerator({ active }) {
         {error && <div className="error-banner" role="alert">{error}</div>}
         <div className="gallery-heading"><h2>My image gallery</h2><button className="copy-response" disabled={!!busy || loading} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
         {galleryError && <div className="error-banner" role="alert">{galleryError}</div>}
-        {loading && active && <p className="doc-status" role="status"><span className="spinner"/> Loading gallery…</p>}
+        {loading && active && !images.length && <p className="doc-status" role="status"><span className="spinner"/> Loading gallery…</p>}
         {!loading && !galleryError && !images.length && <p className="placeholder-text">Your generated images will appear here.</p>}
         {active && <div className="image-grid">{images.map(image=><SavedImage key={image.id} image={image} busy={!!busy} onDelete={remove}/>)}</div>}
         <div className="gallery-pagination"><button className="copy-response" disabled={page===0 || loading || !!busy} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1}</span><button className="copy-response" disabled={images.length<PAGE_SIZE || page>=10000 || loading || !!busy} onClick={()=>setPage(p=>p+1)}>Next</button></div>
