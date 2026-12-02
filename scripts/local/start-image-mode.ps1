@@ -12,9 +12,13 @@ if (Test-Port 11434) {
 }
 $passwordLine = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^IMAGE_DB_PASSWORD=' } | Select-Object -First 1
 if (!$passwordLine -or !($passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim())) { throw 'Configure IMAGE_DB_PASSWORD in deployment/docker/.env first.' }
+$rabbitLine = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^RABBITMQ_PASSWORD=' } | Select-Object -First 1
+if (!$rabbitLine -or !($rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim())) { throw 'Configure RABBITMQ_PASSWORD in deployment/docker/.env first.' }
 Start-Infra
 Push-Location $Compose
 try {
+    & docker compose --profile messaging up -d --wait rabbitmq
+    if ($LASTEXITCODE -ne 0) { throw 'RabbitMQ startup failed.' }
     & docker compose exec -T postgres sh /opt/ai-studio/ensure-image-db.sh
     if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
 } finally { Pop-Location }
@@ -23,6 +27,7 @@ Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
+$env:RABBITMQ_PASSWORD = $rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim()
 try { Start-Java 'image-service' 9092 256 }
-finally { Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine -ErrorAction SilentlyContinue }
+finally { Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
 Start-Frontend
