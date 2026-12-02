@@ -19,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
 } finally { Pop-Location }
 $tiling = if ($LowMemory) { ' --vae-tiling' } else { '' }
-Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --seed -1{2}' -f $server,$model,$tiling)
+Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl -1 --weight-staging-ttl -1 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --seed -1{2}' -f $server,$model,$tiling)
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
