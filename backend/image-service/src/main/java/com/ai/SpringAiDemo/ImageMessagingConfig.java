@@ -41,7 +41,18 @@ public class ImageMessagingConfig {
             @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.username}") String username,
             @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.password}") String password,
             @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.virtual-host}") String virtualHost) {
-        var factory = new org.springframework.amqp.rabbit.connection.CachingConnectionFactory(host, port);
+        var raw = new com.rabbitmq.client.ConnectionFactory();
+        raw.setHost(host);
+        raw.setPort(port);
+        raw.setUsername(username);
+        raw.setPassword(password);
+        raw.setVirtualHost(virtualHost);
+        var factory = new org.springframework.amqp.rabbit.connection.CachingConnectionFactory(raw);
+        factory.setAddresses(host + ":" + port);
+        factory.setHost(host);
+        factory.setPort(port);
+        org.slf4j.LoggerFactory.getLogger(ImageMessagingConfig.class)
+                .info("Configured image broker endpoint {}:{}, virtual host {}", host, port, virtualHost);
         factory.setUsername(username);
         factory.setPassword(password);
         factory.setVirtualHost(virtualHost);
@@ -52,7 +63,7 @@ public class ImageMessagingConfig {
     }
 
     @Bean
-    RabbitAdmin imageRabbitAdmin(org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+    RabbitAdmin imageRabbitAdmin(@org.springframework.beans.factory.annotation.Qualifier("imageRabbitConnectionFactory") org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
         return new RabbitAdmin(connectionFactory);
     }
 
