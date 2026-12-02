@@ -36,11 +36,14 @@ public class ImageMessagingConfig {
 
     @Bean
     org.springframework.amqp.rabbit.connection.CachingConnectionFactory imageRabbitConnectionFactory(
-            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.host}") String host,
-            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.port}") int port,
-            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.username}") String username,
-            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.password}") String password,
-            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.virtual-host}") String virtualHost) {
+            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.host}") String host,
+            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.port}") int port,
+            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.username}") String username,
+            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.password}") String password,
+            @org.springframework.beans.factory.annotation.Value("${ai.image.broker.virtual-host}") String virtualHost) {
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("Image broker password is missing.");
+        }
         var raw = new com.rabbitmq.client.ConnectionFactory();
         raw.setHost(host);
         raw.setPort(port);
@@ -74,6 +77,7 @@ public class ImageMessagingConfig {
             if (admin.getQueueInfo(QUEUE) == null || admin.getQueueInfo(DEAD_QUEUE) == null) {
                 throw new IllegalStateException("Image job queues are unavailable.");
             }
+            org.slf4j.LoggerFactory.getLogger(ImageMessagingConfig.class).info("Image broker queues verified");
         };
     }
 }
