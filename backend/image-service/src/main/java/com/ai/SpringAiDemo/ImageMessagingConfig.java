@@ -35,6 +35,23 @@ public class ImageMessagingConfig {
     }
 
     @Bean
+    org.springframework.amqp.rabbit.connection.CachingConnectionFactory imageRabbitConnectionFactory(
+            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.host}") String host,
+            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.port}") int port,
+            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.username}") String username,
+            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.password}") String password,
+            @org.springframework.beans.factory.annotation.Value("${spring.rabbitmq.virtual-host}") String virtualHost) {
+        var factory = new org.springframework.amqp.rabbit.connection.CachingConnectionFactory(host, port);
+        factory.setUsername(username);
+        factory.setPassword(password);
+        factory.setVirtualHost(virtualHost);
+        factory.setConnectionTimeout(5000);
+        factory.setPublisherConfirmType(org.springframework.amqp.rabbit.connection.CachingConnectionFactory.ConfirmType.CORRELATED);
+        factory.setPublisherReturns(true);
+        return factory;
+    }
+
+    @Bean
     RabbitAdmin imageRabbitAdmin(org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
         return new RabbitAdmin(connectionFactory);
     }
