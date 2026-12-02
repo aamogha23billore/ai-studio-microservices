@@ -1,7 +1,7 @@
 import Keycloak from 'keycloak-js';
 
 const keycloak = new Keycloak({
-  url: process.env.REACT_APP_KEYCLOAK_URL || 'http://localhost:8180',
+  url: import.meta.env.VITE_KEYCLOAK_URL || 'http://localhost:8180',
   realm: 'ai-studio',
   clientId: 'ai-studio-web',
 });
