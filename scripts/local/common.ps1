@@ -87,10 +87,16 @@ function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
     Start-Owned $Name $directory ('java.exe -Xmx{0}m -Duser.timezone=UTC -jar "{1}"' -f $Heap,$jar)
     Wait-Port $Port
 }
+function Build-Frontend {
+    Write-Host 'Building production frontend...'
+    Push-Location (Join-Path $Root 'frontend')
+    try {
+        & npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed. Run npm ci in frontend if dependencies are missing.' }
+    } finally { Pop-Location }
+}
 function Start-Frontend {
-    $env:BROWSER='none'
-    try { Start-Owned 'frontend' (Join-Path $Root 'frontend') 'npm.cmd start' }
-    finally { Remove-Item Env:BROWSER -ErrorAction SilentlyContinue }
+    Start-Owned 'frontend' (Join-Path $Root 'frontend') 'node.exe server.mjs'
     Wait-Http 'http://localhost:3000'
     Write-Host 'Open http://localhost:3000' -ForegroundColor Green
 }
