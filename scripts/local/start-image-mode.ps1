@@ -1,4 +1,4 @@
-param([string]$ImageRoot = (Join-Path $HOME 'Desktop/local-image-test'))
+param([string]$ImageRoot = (Join-Path $HOME 'Desktop/local-image-test'), [switch]$LowMemory)
 . "$PSScriptRoot/common.ps1"
 Assert-Clean
 Get-Command mvn.cmd,npm.cmd,docker -ErrorAction Stop | Out-Null
@@ -18,7 +18,8 @@ try {
     & docker compose exec -T postgres sh /opt/ai-studio/ensure-image-db.sh
     if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
 } finally { Pop-Location }
-Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --vae-tiling --seed -1' -f $server,$model)
+$tiling = if ($LowMemory) { ' --vae-tiling' } else { '' }
+Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl 60 --weight-staging-ttl 30 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --seed -1{2}' -f $server,$model,$tiling)
 Wait-Port 7860
 Start-Java 'api-gateway' 8095 256
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
