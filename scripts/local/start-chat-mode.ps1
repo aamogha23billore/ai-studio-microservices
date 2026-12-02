@@ -1,10 +1,11 @@
 . "$PSScriptRoot/common.ps1"
 Assert-Clean
-Get-Command java.exe,mvn.cmd,npm.cmd,ollama,docker -ErrorAction Stop | Out-Null
+Get-Command java.exe,mvn.cmd,npm.cmd,node.exe,ollama,docker -ErrorAction Stop | Out-Null
 $line = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^CHAT_DB_PASSWORD=' } | Select-Object -First 1
 if (!$line) { throw 'CHAT_DB_PASSWORD missing from deployment/docker/.env' }
 Build-Java 'api-gateway'
 Build-Java 'ai-text-service'
+Build-Frontend
 Start-Infra
 if (!(Test-Port 11434)) {
     Start-Owned 'ollama' $Root 'ollama serve'
