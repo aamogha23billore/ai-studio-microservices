@@ -71,6 +71,15 @@ public class ImageMessagingConfig {
     }
 
     @Bean
+    org.springframework.amqp.rabbit.core.RabbitTemplate imageRabbitTemplate(
+            @org.springframework.beans.factory.annotation.Qualifier("imageRabbitConnectionFactory")
+            org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+        var template = new org.springframework.amqp.rabbit.core.RabbitTemplate(connectionFactory);
+        template.setMandatory(true);
+        return template;
+    }
+
+    @Bean
     ApplicationRunner verifyImageBroker(RabbitAdmin admin) {
         return args -> {
             admin.initialize();
