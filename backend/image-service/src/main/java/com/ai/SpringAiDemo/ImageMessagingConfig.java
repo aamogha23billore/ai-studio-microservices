@@ -35,6 +35,11 @@ public class ImageMessagingConfig {
     }
 
     @Bean
+    RabbitAdmin imageRabbitAdmin(org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+        return new RabbitAdmin(connectionFactory);
+    }
+
+    @Bean
     ApplicationRunner verifyImageBroker(RabbitAdmin admin) {
         return args -> {
             admin.initialize();
