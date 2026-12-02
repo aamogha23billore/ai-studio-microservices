@@ -13,21 +13,23 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class GenAIImageController {
-    private final ImageService imageService;
     private final ImageHistoryRepository history;
+    private final ImageJobService jobs;
 
-    public GenAIImageController(ImageService imageService, ImageHistoryRepository history) {
-        this.imageService = imageService;
+    public GenAIImageController(ImageHistoryRepository history, ImageJobService jobs) {
         this.history = history;
+        this.jobs = jobs;
     }
 
-    @PostMapping(value = "/generate-image", consumes = MediaType.APPLICATION_JSON_VALUE,
-                 produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> generateImage(@AuthenticationPrincipal Jwt jwt, @RequestBody ImageRequest request) {
-        byte[] image = imageService.generateImage(request.getPrompt());
-        UUID id = history.save(jwt.getSubject(), request.getPrompt().strip(), image);
-        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
-                .cacheControl(CacheControl.noStore()).header("X-Image-Id", id.toString()).body(image);
+    @PostMapping(value = "/generate-image", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ImageJobService.Status generateImage(@AuthenticationPrincipal Jwt jwt, @RequestBody ImageRequest request) {
+        return jobs.submit(jwt.getSubject(), request.getPrompt());
+    }
+
+    @GetMapping("/api/images/jobs/{id}")
+    public ResponseEntity<ImageJobService.Status> job(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.status(jwt.getSubject(), id));
     }
 
     @GetMapping("/api/images")
