@@ -69,8 +69,22 @@ function Start-Infra {
     Write-Host 'Waiting for Keycloak readiness...'
     Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration'
 }
+function Build-Java([string]$Name) {
+    $directory = Join-Path $Root "backend/$Name"
+    Write-Host "Packaging $Name before runtime startup..."
+    Push-Location $directory
+    try {
+        & mvn.cmd -B -DskipTests clean package
+        if ($LASTEXITCODE -ne 0) { throw "Packaging failed for $Name." }
+    } finally { Pop-Location }
+    $jar = Join-Path $directory "target/$Name-0.0.1-SNAPSHOT.jar"
+    if (!(Test-Path $jar -PathType Leaf)) { throw "Executable JAR missing: $jar" }
+}
 function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
-    Start-Owned $Name (Join-Path $Root "backend/$Name") "mvn.cmd spring-boot:run `"-Dspring-boot.run.jvmArguments=-Xmx$($Heap)m -Duser.timezone=UTC`""
+    $directory = Join-Path $Root "backend/$Name"
+    $jar = Join-Path $directory "target/$Name-0.0.1-SNAPSHOT.jar"
+    if (!(Test-Path $jar -PathType Leaf)) { throw "Run Build-Java for $Name first." }
+    Start-Owned $Name $directory ('java.exe -Xmx{0}m -Duser.timezone=UTC -jar "{1}"' -f $Heap,$jar)
     Wait-Port $Port
 }
 function Start-Frontend {
