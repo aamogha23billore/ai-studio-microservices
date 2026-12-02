@@ -175,3 +175,5 @@ button:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline
 .gallery-pagination{justify-content:center;margin-top:18px}.gallery-pagination .copy-response{margin:0}
 .saved-image-actions .copy-response:disabled,.gallery-pagination button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:500px){.saved-image-card .saved-image-actions{flex-direction:column;align-items:flex-start}}
+
+.image-progress{margin-top:18px;padding:14px 16px;border:1px solid #29443f;border-radius:12px;background:#10241f}.image-progress-heading{display:flex;justify-content:space-between;gap:12px;color:#82dfb9}.image-progress progress{display:block;width:100%;height:12px;margin:12px 0;accent-color:#82dfb9}.image-progress small{color:#9db0c9}
