@@ -43,5 +43,27 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4-management
+    profiles: ["messaging"]
+    hostname: ai-studio-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ai_studio
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+      RABBITMQ_DEFAULT_VHOST: ai_studio
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-ai-studio.conf:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+    restart: "no"
 volumes:
   postgres-data:
+  rabbitmq-data:
