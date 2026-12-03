@@ -24,6 +24,8 @@ Push-Location $Compose
 try {
     & docker compose --profile messaging up -d --wait rabbitmq
     if ($LASTEXITCODE -ne 0) { throw 'RabbitMQ startup failed.' }
+    & docker compose --profile messaging up -d --wait valkey
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Optional Valkey unavailable; image reads fall back to PostgreSQL.' }
     & docker compose exec -T postgres sh /opt/ai-studio/ensure-image-db.sh
     if ($LASTEXITCODE -ne 0) { throw 'Image database provisioning failed.' }
 } finally { Pop-Location }
@@ -34,7 +36,9 @@ Start-Java 'api-gateway' 8095 256
 Start-Frontend
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
 $env:RABBITMQ_PASSWORD = $rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim()
+$previousCache = $env:AI_IMAGE_CACHE_ENABLED
+$env:AI_IMAGE_CACHE_ENABLED = 'true'
 $previousMemoryGuard = $env:AI_IMAGE_MEMORY_GUARD
 $env:AI_IMAGE_MEMORY_GUARD = 'true'
 try { Start-Java 'image-service' 9092 256 }
-finally { $env:AI_IMAGE_MEMORY_GUARD = $previousMemoryGuard; Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
+finally { $env:AI_IMAGE_CACHE_ENABLED = $previousCache; $env:AI_IMAGE_MEMORY_GUARD = $previousMemoryGuard; Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
