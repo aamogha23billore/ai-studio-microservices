@@ -14,14 +14,16 @@ public class ImageJobService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ImageJobService.class);
     private final RestClient client;
     private final ImageJobRepository jobs;
+    private final ImageMemoryAdmission memory;
     public record Status(UUID id, String status, String stage, Integer completed, Integer total, UUID imageId, String error) {}
     public record Submission(String id) {}
     public record Progress(String stage, Integer completed, Integer total, String unit) {}
     public record NativeImage(String b64_json) {}
     public record Result(java.util.List<NativeImage> images) {}
     public record NativeStatus(String status, Progress progress, Result result) {}
-    public ImageJobService(ImageJobRepository jobs) {
+    public ImageJobService(ImageJobRepository jobs, ImageMemoryAdmission memory) {
         this.jobs = jobs;
+        this.memory = memory;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(15000);
@@ -35,7 +37,19 @@ public class ImageJobService {
         var job = jobs.find(id);
         if (job == null || java.util.Set.of("completed","failed","cancelled").contains(job.status())) return;
         boolean fresh = "queued".equals(job.status());
-        if (fresh && !jobs.claim(id)) return;
+        if (fresh) {
+            try {
+                if (!memory.allowsNewInference()) {
+                    jobs.waitingForMemory(id);
+                    Thread.sleep(10000);
+                    throw new org.springframework.amqp.ImmediateRequeueAmqpException("Waiting for available memory");
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new org.springframework.amqp.ImmediateRequeueAmqpException("Worker interrupted before admission",ex);
+            }
+            if (!jobs.claim(id)) return;
+        }
         if (!fresh && job.nativeJobId()==null) {
             jobs.fail(id,"Interrupted before inference ID was saved. Submit a new request.");
             throw new org.springframework.amqp.AmqpRejectAndDontRequeueException("Interrupted submission");
