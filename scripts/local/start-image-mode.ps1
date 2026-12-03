@@ -27,10 +27,10 @@ try {
 } finally { Pop-Location }
 $tiling = if ($LowMemory) { ' --vae-tiling' } else { '' }
 Start-Owned 'stable-diffusion' (Split-Path $server) ('"{0}" -m "{1}" --listen-ip 127.0.0.1 --listen-port 7860 --weight-residency-ttl -1 --weight-staging-ttl -1 --max-pending-jobs 1 -W 512 -H 512 --steps 20 --backend diffusion=vulkan0,te=cpu,vae=cpu --sampling-method euler_a --seed -1{2}' -f $server,$model,$tiling)
-Wait-Port 7860
+Wait-Http 'http://127.0.0.1:7860/sdcpp/v1/capabilities' -Name 'stable-diffusion'
 Start-Java 'api-gateway' 8095 256
+Start-Frontend
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
 $env:RABBITMQ_PASSWORD = $rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim()
 try { Start-Java 'image-service' 9092 256 }
 finally { Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
-Start-Frontend
