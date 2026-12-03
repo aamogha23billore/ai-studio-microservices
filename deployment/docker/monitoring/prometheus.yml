@@ -4,13 +4,22 @@ global:
 scrape_configs:
   - job_name: ai-studio-gateway
     metrics_path: /actuator/prometheus
+    basic_auth:
+      username: prometheus
+      password_file: /run/ai-studio/monitoring-password
     static_configs:
       - targets: ["api-gateway:9195"]
   - job_name: ai-studio-text
     metrics_path: /actuator/prometheus
+    basic_auth:
+      username: prometheus
+      password_file: /run/ai-studio/monitoring-password
     static_configs:
       - targets: ["ai-text-service:9191"]
   - job_name: ai-studio-image
     metrics_path: /actuator/prometheus
+    basic_auth:
+      username: prometheus
+      password_file: /run/ai-studio/monitoring-password
     static_configs:
       - targets: ["image-service:9192"]
