@@ -17,10 +17,12 @@ function headers(source) {
   for (const key of [...tokens, 'connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']) delete result[key];
   return result;
 }
+const gatewayHost = process.env.GATEWAY_HOST || 'localhost';
+const gatewayPort = Number(process.env.GATEWAY_PORT || 8095);
 function proxy(req, res) {
   const upstream = http.request({
-    hostname: 'localhost', port: 8095, method: req.method, path: req.url,
-    headers: { ...headers(req.headers), host: 'localhost:8095' },
+    hostname: gatewayHost, port: gatewayPort, method: req.method, path: req.url,
+    headers: { ...headers(req.headers), host: gatewayHost + ':' + gatewayPort },
     timeout: 3700000
   }, response => {
     res.writeHead(response.statusCode || 502, headers(response.headers));
@@ -64,4 +66,4 @@ const server = http.createServer(async (req, res) => {
     else res.writeHead(500).end();
   }
 });
-server.listen(3000, 'localhost', () => console.log('AI Studio production bundle: http://localhost:3000'));
+server.listen(3000, process.env.FRONTEND_HOST || 'localhost', () => console.log('AI Studio production bundle: http://localhost:3000'));
