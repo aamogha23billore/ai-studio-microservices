@@ -21,13 +21,13 @@ public class ImageJobService {
     public record NativeImage(String b64_json) {}
     public record Result(java.util.List<NativeImage> images) {}
     public record NativeStatus(String status, Progress progress, Result result) {}
-    public ImageJobService(ImageJobRepository jobs, ImageMemoryAdmission memory) {
+    public ImageJobService(ImageJobRepository jobs, ImageMemoryAdmission memory, @org.springframework.beans.factory.annotation.Value("${IMAGE_ENGINE_URL:http://127.0.0.1:7860}") String engineUrl) {
         this.jobs = jobs;
         this.memory = memory;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(15000);
-        client = RestClient.builder().baseUrl("http://127.0.0.1:7860").requestFactory(factory).build();
+        client = RestClient.builder().baseUrl(engineUrl).requestFactory(factory).build();
     }
     public Status submit(String owner, String prompt) { return jobs.create(owner,prompt); }
     public Status status(String owner, UUID id) { return jobs.status(owner,id); }
