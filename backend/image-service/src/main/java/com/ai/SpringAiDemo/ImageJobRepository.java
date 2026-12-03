@@ -52,6 +52,10 @@ public class ImageJobRepository {
         return rows.isEmpty()?null:rows.getFirst();
     }
 
+    public void waitingForMemory(UUID id) {
+        jdbc.update("UPDATE image_jobs SET stage='waiting_for_memory',updated_at=now() WHERE id=? AND status='queued'",id);
+    }
+
     public boolean claim(UUID id) {
         return jdbc.update("""
             UPDATE image_jobs SET status='generating',stage='preparing',updated_at=now()
