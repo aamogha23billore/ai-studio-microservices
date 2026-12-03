@@ -32,6 +32,7 @@ public class ImageJobService {
     public Status submit(String owner, String prompt) { return jobs.create(owner,prompt); }
     public Status status(String owner, UUID id) { return jobs.status(owner,id); }
 
+    public java.util.List<Status> active(String owner) { return jobs.active(owner); }
     public java.util.List<ImageJobRepository.FailedJob> retryable(String owner) { return jobs.retryable(owner); }
     public Status retry(String owner, UUID id) { return jobs.retry(owner,id); }
 
