@@ -47,6 +47,11 @@ try {
             $n=Sql "SELECT count(*) FROM image_jobs WHERE status IN ('queued','generating')"
             if ([int]$n -gt 1) { throw "$n active jobs" }; "$n active"
         }
+        Check 'Valkey cache' {
+            $pong=& docker exec ai-studio-valkey-1 valkey-cli ping
+            if ($LASTEXITCODE -ne 0 -or ($pong -join '').Trim() -ne 'PONG') { throw 'Optional cache unavailable; database fallback remains available' }
+            'PONG'
+        }
         Check 'RabbitMQ consumer' {
             $lines=& docker exec ai-studio-rabbitmq-1 rabbitmqctl -q list_queues -p ai_studio name messages_ready messages_unacknowledged consumers
             if ($LASTEXITCODE -ne 0) { throw 'RabbitMQ query failed' }
