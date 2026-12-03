@@ -15,10 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class GenAIImageController {
     private final ImageHistoryRepository history;
     private final ImageJobService jobs;
+    private final ImagePayloadCache cache;
 
-    public GenAIImageController(ImageHistoryRepository history, ImageJobService jobs) {
+    public GenAIImageController(ImageHistoryRepository history, ImageJobService jobs, ImagePayloadCache cache) {
         this.history = history;
         this.jobs = jobs;
+        this.cache = cache;
     }
 
     @PostMapping(value = "/generate-image", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -56,7 +58,7 @@ public class GenAIImageController {
 
     @GetMapping(value = "/api/images/{id}/content", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> content(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        byte[] png = history.read(jwt.getSubject(), id);
+        byte[] png = cache.read(jwt.getSubject(), id);
         if (png == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found.");
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.noStore()).body(png);
@@ -65,7 +67,7 @@ public class GenAIImageController {
     @DeleteMapping("/api/images/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        if (!history.delete(jwt.getSubject(), id))
+        if (!cache.delete(jwt.getSubject(), id))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found.");
     }
 }
