@@ -24,9 +24,14 @@ function ToolIcon({ name }) {
   </svg>;
 }
 
+const mode = import.meta.env.VITE_AI_STUDIO_MODE || 'all';
+const chatEnabled = mode !== 'image';
+const imageEnabled = mode !== 'chat';
+const available = id => id === 'image-generator' ? imageEnabled : chatEnabled;
+
 export function Workspace({ user = 'My account', onLogout = () => {} }) {
-  const [activeTab, setActiveTab] = useState('chat');
-  const chat = useConversations();
+  const [activeTab, setActiveTab] = useState(chatEnabled ? 'chat' : 'image-generator');
+  const chat = useConversations(chatEnabled);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [titleDraft, setTitleDraft] = useState('');
@@ -38,9 +43,9 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
         <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><div><strong>AI Studio</strong></div></div>
         <p className="nav-label">WORKSPACE</p>
         <nav className="tabs" aria-label="AI tools">
-          {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}</span></button>)}
+          {tools.map(tool => <button key={tool.id} className={'tab-btn ' + (activeTab === tool.id ? 'active' : '')} aria-current={activeTab === tool.id ? 'page' : undefined} disabled={!available(tool.id)} title={!available(tool.id) ? 'Switch application mode to use this tool' : undefined} onClick={() => setActiveTab(tool.id)}><ToolIcon name={tool.icon}/><span>{tool.label}{!available(tool.id) && ' (offline)'}</span></button>)}
         </nav>
-        <div className="history-panel">
+        {chatEnabled ? <div className="history-panel">
           <button className="new-chat" disabled={chat.busy} onClick={()=>{chat.newChat();setActiveTab('chat');}}>＋ New chat</button>
           <p className="nav-label">CHAT HISTORY</p>
           <input type="text" aria-label="Search chats" placeholder="Search chats" value={search} onChange={e=>setSearch(e.target.value)}/>
@@ -51,14 +56,15 @@ export function Workspace({ user = 'My account', onLogout = () => {} }) {
             {!chat.conversations.length && <p className="history-empty">Your conversations will appear here.</p>}
           </div>
         </div>
+        : <p className="history-empty">Chat history is available in Chat Mode.</p>}
         <div className="account-panel"><span className="account-avatar" aria-hidden="true">{user.trim().charAt(0).toUpperCase()}</span><span className="account-name" title={user}>{user}</span><button className="account-logout" onClick={onLogout} title="Sign out" aria-label="Sign out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m12-9h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg></button></div>
         
       </aside>
       <div className="app-container">
         <header className="topbar"><span>Workspace <span className="breadcrumb-separator">/</span> {active.label}</span></header>
         <main className="workspace">
-          <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
-          {tools.map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent messages={chat.messages} streamingText={chat.streamingText} generating={chat.generating} onStop={chat.stop} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component active={id === activeTab}/>}</section>)}
+          <div className="app-header"><p className="eyebrow">GENERATIVE AI WORKSPACE{mode !== 'all' ? ' · ' + mode.toUpperCase() + ' MODE' : ''}</p><h1>{active.label}</h1><p className="brand-subtitle">{active.detail}. Build, experiment and create with your AI workspace.</p></div>
+          {tools.filter(tool => available(tool.id)).map(({ id, component: Component }) => <section key={id} className="tab-content" hidden={id !== activeTab} aria-label={id}>{id === 'chat' ? <ChatComponent messages={chat.messages} streamingText={chat.streamingText} generating={chat.generating} onStop={chat.stop} pending={chat.pending} busy={chat.busy} error={chat.error} title={chat.conversations.find(c=>c.id===chat.selected)?.title} onSend={chat.send} onRetry={chat.reload}/> : <Component active={id === activeTab}/>}</section>)}
           <footer className="app-footer">AI Studio <span>·</span> AI responses may contain mistakes. Verify important information.</footer>
         </main>
       </div>
