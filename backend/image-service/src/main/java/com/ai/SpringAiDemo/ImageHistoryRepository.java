@@ -29,6 +29,11 @@ public class ImageHistoryRepository {
                 owner, (long) page * 12);
     }
 
+    public boolean exists(String owner, UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM generated_images WHERE id=? AND owner_id=?)",Boolean.class,id,owner));
+    }
+
     public byte[] read(String owner, UUID id) {
         return jdbc.query("SELECT png FROM generated_images WHERE id = ? AND owner_id = ?",
                 rs -> rs.next() ? rs.getBytes("png") : null, id, owner);
