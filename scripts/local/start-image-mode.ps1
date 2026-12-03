@@ -16,7 +16,9 @@ $rabbitLine = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match
 if (!$rabbitLine -or !($rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim())) { throw 'Configure RABBITMQ_PASSWORD in deployment/docker/.env first.' }
 Build-Java 'api-gateway'
 Build-Java 'image-service'
-Build-Frontend
+$previousFrontendMode = $env:VITE_AI_STUDIO_MODE
+$env:VITE_AI_STUDIO_MODE = 'image'
+try { Build-Frontend } finally { $env:VITE_AI_STUDIO_MODE = $previousFrontendMode }
 Start-Infra
 Push-Location $Compose
 try {
