@@ -64,6 +64,19 @@ services:
       timeout: 10s
       retries: 12
     restart: "no"
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    profiles: ["messaging"]
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6381:6379"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: "no"
 volumes:
   postgres-data:
   rabbitmq-data:
