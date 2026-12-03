@@ -13,10 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 // Explicit opt-in; tests run against a newly generated, disposable schema only.
 class ImageRepositoryIntegrationTest {
-    static DriverManagerDataSource admin;
+    static DriverManagerDataSource schemaOwner;
     static JdbcTemplate jdbc;
     static TransactionTemplate tx;
     static String schema;
+    static boolean schemaCreated;
     ImageJobRepository jobs;
     ImageHistoryRepository history;
 
@@ -24,20 +25,22 @@ class ImageRepositoryIntegrationTest {
         Assumptions.assumeTrue("true".equals(System.getenv("AI_IMAGE_INTEGRATION_TEST")), "Run scripts/local/verify-security.ps1 to enable");
         String password=System.getenv("IMAGE_TEST_DB_PASSWORD");
         assertNotNull(password,"Missing test database password");
-        admin=new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:5433/ai_image","ai_admin",password);
+        schemaOwner=new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:5433/ai_image","ai_image",password);
         schema="ai_test_"+UUID.randomUUID().toString().replace("-","");
-        new JdbcTemplate(admin).execute("CREATE SCHEMA "+schema);
-        var ds=new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:5433/ai_image?currentSchema="+schema,"ai_admin",password);
+        new JdbcTemplate(schemaOwner).execute("CREATE SCHEMA "+schema);
+        schemaCreated=true;
+        var ds=new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:5433/ai_image?currentSchema="+schema,"ai_image",password);
         new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
         jdbc=new JdbcTemplate(ds);
         tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
 
     @AfterAll static void cleanup() {
-        if (admin!=null && schema!=null) new JdbcTemplate(admin).execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
+        if (schemaCreated) new JdbcTemplate(schemaOwner).execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
     }
     @BeforeEach void reset() {
-        jdbc.execute("TRUNCATE image_job_outbox,image_jobs,generated_images");
+        assertEquals(schema,jdbc.queryForObject("SELECT current_schema()",String.class));
+        jdbc.execute("TRUNCATE "+schema+".image_job_outbox,"+schema+".image_jobs,"+schema+".generated_images");
         jobs=new ImageJobRepository(jdbc);
         history=new ImageHistoryRepository(jdbc);
     }
