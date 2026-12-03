@@ -15,15 +15,17 @@ public class ImageJobService {
     private final RestClient client;
     private final ImageJobRepository jobs;
     private final ImageMemoryAdmission memory;
+    private final io.micrometer.core.instrument.MeterRegistry metrics;
     public record Status(UUID id, String status, String stage, Integer completed, Integer total, UUID imageId, String error) {}
     public record Submission(String id) {}
     public record Progress(String stage, Integer completed, Integer total, String unit) {}
     public record NativeImage(String b64_json) {}
     public record Result(java.util.List<NativeImage> images) {}
     public record NativeStatus(String status, Progress progress, Result result) {}
-    public ImageJobService(ImageJobRepository jobs, ImageMemoryAdmission memory, @org.springframework.beans.factory.annotation.Value("${IMAGE_ENGINE_URL:http://127.0.0.1:7860}") String engineUrl) {
+    public ImageJobService(ImageJobRepository jobs, ImageMemoryAdmission memory, @org.springframework.beans.factory.annotation.Value("${IMAGE_ENGINE_URL:http://127.0.0.1:7860}") String engineUrl, io.micrometer.core.instrument.MeterRegistry metrics) {
         this.jobs = jobs;
         this.memory = memory;
+        this.metrics = metrics;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(15000);
@@ -45,6 +47,7 @@ public class ImageJobService {
             try {
                 if (!memory.allowsNewInference()) {
                     jobs.waitingForMemory(id);
+                    metrics.counter("ai.image.memory.deferrals").increment();
                     Thread.sleep(10000);
                     throw new org.springframework.amqp.ImmediateRequeueAmqpException("Waiting for available memory");
                 }
@@ -61,6 +64,7 @@ public class ImageJobService {
         String prompt=job.prompt();
         String nativeId = job.nativeJobId();
         boolean terminal = false;
+        long started = System.nanoTime();
         try {
             if (nativeId == null) {
             var submission = client.post().uri("/sdcpp/v1/img_gen").contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +89,10 @@ public class ImageJobService {
                     byte[] sig = {(byte)137,80,78,71,13,10,26,10};
                     if (png.length<8 || png.length>2097152 || !java.util.Arrays.equals(sig,java.util.Arrays.copyOf(png,8)))
                         throw new IllegalStateException("Invalid PNG.");
-                    jobs.complete(id,png);
+                    if (jobs.complete(id,png)) {
+                        metrics.counter("ai.image.job.outcomes", "outcome", "completed").increment();
+                        metrics.timer("ai.image.worker.duration", "outcome", "completed").record(System.nanoTime()-started, TimeUnit.NANOSECONDS);
+                    }
                     return;
                 }
                 if ("failed".equals(response.status()) || "cancelled".equals(response.status())) {
@@ -124,6 +131,8 @@ public class ImageJobService {
                 catch (RuntimeException ignored) {}
             }
             jobs.fail(id,"Image generation did not complete. Check local inference logs.");
+            metrics.counter("ai.image.job.outcomes", "outcome", "failed").increment();
+            metrics.timer("ai.image.worker.duration", "outcome", "failed").record(System.nanoTime()-started, TimeUnit.NANOSECONDS);
             throw new org.springframework.amqp.AmqpRejectAndDontRequeueException("Image generation failed");
         }
     }
