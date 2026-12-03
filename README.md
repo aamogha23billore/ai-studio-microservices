@@ -1,47 +1,57 @@
-# AI Studio — Local Generative AI Platform
+# AI Studio — Local Generative AI Microservices
 
-A Java microservices application for private, local AI chat, recipe generation and image synthesis. AI Studio combines authenticated streaming conversations, persistent user-specific history and GPU-capable image inference with a React workspace and memory-aware development automation.
+A resource-aware Java microservices platform for private AI conversations, PDF document intelligence and asynchronous image generation. Local inference avoids paid AI APIs and cloud GPU dependencies.
 
-## Features
+## Highlights
 
-- **AI Chat:** Ollama-powered multi-turn conversations, real-time SSE streaming, browser-side stop generation and response copying.
-- **Conversation management:** PostgreSQL persistence, search by title, rename/delete and JWT-subject-based ownership.
-- **Image Studio:** local Stable Diffusion inference through a Spring Boot adapter, image preview and PNG download.
-- **Recipe Lab:** ingredient-based recipe generation using the local text model.
-- **Identity:** Keycloak registration and login, OAuth 2.0/OIDC authorization code flow with PKCE, JWT resource-server validation and a custom login theme.
-- **Local operations:** Docker Compose for identity and storage, PowerShell lifecycle scripts, service readiness checks, port conflict detection and per-service logs.
-- **Resource-aware execution:** separate chat and image modes, bounded JVM heaps, idle model unloading configuration and single-request image concurrency.
+- Streaming multi-turn chat using Spring AI and Ollama, with persistent conversation history.
+- PDF retrieval-augmented generation (RAG): PDFBox text extraction, local embeddings, PostgreSQL/pgvector hybrid retrieval and source excerpts.
+- Asynchronous Stable Diffusion jobs using RabbitMQ, transactional outbox, bounded retries, dead-letter queue and idempotent completion.
+- User-scoped image gallery with optional Valkey payload caching; PostgreSQL remains the source of truth.
+- Keycloak OIDC authorization code with PKCE, JWT resource servers and owner-scoped database queries.
+- Memory-aware native image admission, active-job restoration, progress reporting and separate chat/image operating modes.
+- Multi-stage non-root Docker application images, local Kubernetes Chat Mode manifests, Prometheus/Grafana and manual GitHub Actions CI.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UI["React workspace :3000"] --> GW["Spring Cloud Gateway :8095"]
-    UI <-->|OIDC / PKCE| KC["Keycloak :8180"]
-    GW -->|JWT / SSE| TXT["AI Text Service :9091"]
-    GW -->|JWT / PNG| IMG["Image Service :9092"]
-    TXT --> OL["Ollama :11434"]
-    TXT --> CHAT[("PostgreSQL / ai_chat")]
-    KC --> ID[("PostgreSQL / keycloak")]
-    IMG --> SD["stable-diffusion.cpp :7860"]
-    SD --> GPU["Vulkan / CPU"]
-    GW -. validates JWT .-> KC
+    UI["React / Vite / Node static server"] --> GW["Spring Cloud Gateway"]
+    UI <-->|OIDC PKCE| KC["Keycloak"]
+    GW --> TXT["AI Text Service"]
+    GW --> IMG["Image Service"]
+    TXT --> OL["Native Ollama"]
+    TXT --> CHAT[("PostgreSQL + pgvector")]
+    KC --> ID[("Identity database")]
+    IMG --> DB[("Image database / outbox")]
+    IMG --> MQ["RabbitMQ / DLQ"]
+    MQ --> IMG
+    IMG --> SD["Native stable-diffusion.cpp"]
+    IMG --> CACHE["Valkey"]
+    GW -. metrics .-> PROM["Prometheus"]
+    TXT -. metrics .-> PROM
+    IMG -. metrics .-> PROM
+    PROM --> GRAF["Grafana"]
 ```
 
-Text and image inference are intentionally run in separate modes on memory-constrained development hardware. PostgreSQL hosts separate databases and roles for Keycloak and chat data. The image provider is bound to the local machine; no paid inference API is required.
+The diagram describes logical components across operating modes; the entire stack is not intended to run concurrently on a 16 GB laptop. Native inference remains outside Docker to retain access to the Windows inference runtime.
 
 ## Technology stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React, JavaScript, CSS, Keycloak JS |
+| Frontend | React 18, Vite 7, Node.js 22, SSE |
 | Backend | Java 21, Spring Boot 4.1.1, Spring AI 2.0.1 |
-| Gateway | Spring Cloud Gateway, WebFlux |
-| Authentication | Keycloak, OAuth 2.0, OpenID Connect, JWT, PKCE |
-| Persistence | PostgreSQL 16, JDBC, transactional message storage |
-| Text inference | Ollama, Llama 3.2 1B |
-| Image inference | stable-diffusion.cpp, Stable Diffusion 1.5 Q4_0, Vulkan |
-| Infrastructure | Docker Compose, Windows PowerShell, WSL2 |
+| Gateway | Spring Cloud Gateway / WebFlux |
+| Identity | Keycloak, OAuth 2.0, OIDC, JWT, PKCE |
+| Data | PostgreSQL 16, pgvector, JDBC |
+| Messaging | RabbitMQ, transactional outbox, dead-letter queue |
+| Cache | Valkey, bounded TTL and memory |
+| Text inference | Ollama, Llama 3.2 1B, all-minilm embeddings |
+| Image inference | stable-diffusion.cpp, SD 1.5 Q8_0 GGUF, Vulkan |
+| Operations | Docker Compose, Kubernetes/Kustomize, PowerShell |
+| Observability | Actuator, Micrometer, Prometheus, Grafana |
+| CI | GitHub Actions, Maven tests, npm ci, image builds, Gitleaks |
 
 ## Repository layout
 
@@ -50,119 +60,118 @@ backend/
   api-gateway/
   ai-text-service/
   image-service/
-  SpringAiDemo/          # Original baseline, retained during migration
-frontend/                # React workspace
-deployment/docker/       # PostgreSQL, Keycloak, realm and theme
-scripts/local/           # Start, stop and status scripts
+  SpringAiDemo/             # Original baseline retained during migration
+frontend/
+deployment/
+  docker/                   # Infrastructure, apps and monitoring overlays
+  kubernetes/chat/           # Isolated experimental local Chat Mode
+scripts/local/               # Startup, shutdown and verification
+.github/workflows/ci.yml
 ```
 
-## Local setup (Windows)
+## Windows setup
 
-Prerequisites: Java 21+, Maven, Node.js/npm, Docker Desktop with WSL2, Git and Ollama. For image mode, install the Windows Vulkan build of [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) and a compatible SD 1.5 GGUF model.
-
-1. Clone the repository (access required if private).
-2. Configure `deployment/docker/.env` with distinct values for `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `CHAT_DB_PASSWORD` and `KEYCLOAK_ADMIN_PASSWORD`. Keep this file private. For existing installations retain existing database passwords.
-3. Install frontend dependencies:
+Install Git, Java 21+, Maven, Node 22, Docker Desktop (WSL2), PowerShell and Ollama. From the repository root, create a private `deployment/docker/.env` containing independent strong values for `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `CHAT_DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, and (for image mode) `IMAGE_DB_PASSWORD` and `RABBITMQ_PASSWORD`. Reuse existing database credentials when restarting persistent volumes. Never commit real secrets.
 
 ```powershell
 cd frontend
-npm install
+npm ci
 cd ..
 ollama pull llama3.2:1b
+ollama pull all-minilm
 ```
 
-For image mode, the default paths are:
+For native image mode, install the compatible Windows Vulkan build of [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) and the SD 1.5 Q8_0 GGUF model separately. Default locations under `$HOME/Desktop/local-image-test`:
 
-```text
-%USERPROFILE%/Desktop/local-image-test/stable-diffusion-cpp/sd-server.exe
-%USERPROFILE%/Desktop/local-image-test/models/sd-v1-5-Q4_0.gguf
-```
+- `stable-diffusion-cpp/sd-server.exe`
+- `models/sd-v1-5-Q8_0.gguf`
 
-Use `-ImageRoot` to override the image installation directory. The server uses 256×256 output, 10 steps and idle weight unloading by default. Models are downloaded separately and are not committed to this repository.
+Use `-ImageRoot` for a different installation directory and `-LowMemory` for VAE tiling. Model binaries are not included. Review model licenses before redistribution.
 
-## Run the application
+## Run locally
 
-From the repository root in PowerShell:
+Choose one mode and stop the running stack before switching. Finish active requests before shutdown.
 
 ```powershell
-# Start chat and recipe mode
+# Native JVMs and local inference; Docker infrastructure
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-chat-mode.ps1
 
-# Inspect listening ports and available RAM
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/status.ps1
+# Containerized chat with native Ollama
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-container-chat.ps1
 
-# Finish active requests, then stop before switching modes
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/stop-all.ps1 -QuitDocker
+# Optional monitoring (additional RAM required)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-container-chat.ps1 -Monitoring
 
-# Start image mode
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-image-mode.ps1
+# Stop project-owned processes and containers; preserve data
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/stop-all.ps1
+
+# Native image mode with memory admission guard
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-image-mode.ps1 -LowMemory
 ```
 
-Open http://localhost:3000 and register or sign in. The Keycloak admin console is at http://localhost:8180/admin/. Existing realms may require selecting the **ai-studio** login theme manually.
+Open http://localhost:3000 and sign in or register. Keycloak is at http://localhost:8180. With monitoring enabled, Prometheus is at http://localhost:9090 and Grafana at http://localhost:3001 (admin password in ignored `.local-run/grafana-password`). Inactive service scrape targets may show DOWN by design. Management scrape endpoints require dedicated credentials and are not published to the host by Compose.
 
-Chat mode does not start image inference; image mode does not start chat or recipe inference. Stop manually launched services before using the lifecycle scripts. Logs and process metadata are stored in ignored `.local-run/`. Shutdown preserves database volumes, but forcibly terminates script-managed process trees; finish requests first. The optional `-QuitDocker` affects other Docker projects. See [local operations documentation](scripts/local/README.md).
+The container image worker is buildable but **not supported for runtime use until host-memory protection is implemented**. Do not start the image-app profile manually. Native Image Mode is the supported image workflow.
 
 ## API overview
 
-All application endpoints below require a valid bearer JWT. Requests go through the gateway at port 8095.
+Application requests require a bearer JWT. The frontend proxies API requests through the gateway.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | /api/conversations | List owned conversations |
-| POST | /api/conversations | Create conversation |
-| GET | /api/conversations/{id}/messages | Retrieve owned message history |
-| POST | /api/conversations/{id}/messages | Generate and save a reply |
-| POST | /api/conversations/{id}/messages/stream | Stream reply via SSE |
-| PATCH | /api/conversations/{id} | Rename conversation |
-| DELETE | /api/conversations/{id} | Delete conversation and messages |
+| GET / POST | /api/conversations | List / create owned conversations |
+| PATCH / DELETE | /api/conversations/{id} | Rename / delete |
+| GET / POST | /api/conversations/{id}/messages | History / generate |
+| POST | /api/conversations/{id}/messages/stream | SSE response |
+| GET / POST | /api/documents | List / upload PDFs |
 | GET | /ask-ai | Text generation |
 | GET | /recipe-creator | Recipe generation |
-| POST | /generate-image | Return generated PNG |
+| POST | /generate-image | Submit asynchronous generation (202) |
+| GET | /api/images/jobs/{id} | Job status and progress |
+| GET | /api/images/jobs/active | Restore active owned job |
+| GET | /api/images/jobs/retryable | List retryable owned jobs |
+| POST | /api/images/jobs/{id}/retry | Bounded retry |
+| GET | /api/images | Paginated image gallery |
+| GET | /api/images/{id}/content | PNG payload |
+| DELETE | /api/images/{id} | Delete owned image |
 
-Streaming exchanges are saved transactionally upon successful completion. Browser cancellation does not guarantee that a response already completing on the server will be discarded. Context uses recent stored messages rather than an unlimited conversation window.
+## Reliability and resource design
 
-## Local validation and resource tuning
+Image submission and outbox insertion share a database transaction. A dispatcher publishes persistent messages with confirms and retries. The single consumer claims work, checks native Windows memory admission, polls the provider and saves the completed image transactionally. Terminal duplicates are ignored; a crash before recording the native inference ID can still require a manual retry. Failed jobs retain lineage and can be retried up to three times.
 
-Exercised on Windows with AMD Ryzen 7 5700U, integrated Radeon graphics and approximately 16 GB RAM:
+PDF ingestion is bounded (10 MiB, 100 pages); scanned PDFs without extractable text are unsupported. Retrieval combines lexical and vector ranking and supplies source excerpts. Generated answers are not guaranteed factual. Valkey uses a five-minute TTL, a 64 MB cache ceiling and best-effort fallback to PostgreSQL. Ownership is checked against PostgreSQL before serving cached data.
 
-- Registration/login, conversation creation, history recovery, account separation, rename/delete.
-- Streaming chat and image generation through the frontend; PNG download.
-- Automated chat/image startup (listening-port verification) and chat shutdown.
-- WSL2 memory ceiling configured to 3 GiB; Docker reported approximately 2.84 GiB available inside the VM.
-- Gateway and image service JVM heap targets of 256 MiB; text service and Keycloak targets of 512 MiB.
+## Local verification
 
-These settings are development tuning values, not production capacity benchmarks or total process-memory limits. A full stress test, automated security suite and production deployment have not been completed. Keycloak runs in development mode.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/verify-all.ps1 -Mode Chat
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/verify-container-build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/verify-kubernetes.ps1
+```
 
-## Memory and Docker optimization
+Run image-specific verification in native Image Mode using `verify-all.ps1 -Mode Image` and `verify-security.ps1`. The repository integration tests use an isolated temporary database schema. See [Kubernetes instructions](deployment/kubernetes/README.md) for prerequisites and isolated persistent storage.
 
-Designed for a resource-constrained 16 GB Windows laptop, the platform separates text and image inference to avoid loading both models simultaneously.
+## Observed results and limitations
 
-| Optimization | Before | After |
-|---|---|---|
-| Docker / WSL2 reported memory ceiling | 7.43 GiB | 2.84 GiB (approximately 62% lower) |
-| Keycloak maximum Java heap | 768 MiB | 512 MiB |
-| WSL2 configuration | Default allocation | 3 GiB RAM, 4 virtual CPUs, 2 GiB swap; gradual memory reclamation configured |
-| Application lifecycle | Manual service startup | Automated chat/image modes, status and shutdown |
+Local development hardware: Ryzen 7 5700U, integrated Radeon GPU, approximately 16 GB RAM.
 
-Additional resource-management measures:
+| Measurement | Before | After |
+|---|---:|---:|
+| Java process memory snapshot | 1,235.25 MB | 472.91 MB |
+| Frontend Node memory snapshot | 259.75 MB | 54.07 MB |
+| Combined process memory snapshot | 1,495 MB | 526.98 MB |
+| Reported Docker VM memory ceiling | 7.43 GiB | 2.84 GiB |
 
-- Bounded Spring Boot JVM heaps: gateway and image service 256 MiB each, text service 512 MiB.
-- Quantized local models: Llama 3.2 1B and Stable Diffusion 1.5 Q4_0; Vulkan-capable image inference.
-- Ollama idle keep-alive configured to 60 seconds; explicit model unloading on mode changes and shutdown.
-- Stable Diffusion weight residency and staging TTLs configured to 60 and 30 seconds respectively; one concurrent image request and 256×256 generation defaults.
-- Docker Compose readiness checks, persistent PostgreSQL volumes, and isolated database roles; stopped unrelated containers during local testing.
-- PowerShell port-conflict checks, per-service logs and tracked process-tree cleanup.
+These are individual development snapshots, not controlled benchmarks; the Docker ceiling is not actual usage. The Java and frontend changes eliminated Maven runtime launchers and the development server from normal startup.
 
-Observed local measurements (individual snapshots, not controlled benchmarks): 3.06 GiB free RAM in chat mode, 2.65 GiB in image mode, and 5.90 GiB after automated chat shutdown (2.84 GiB more than the chat-mode snapshot). The approximately 62% figure refers to the reported Docker memory ceiling, not actual application RAM consumption or inference speed. Automated image startup was verified by listening ports; isolated end-to-end image generation and download were also tested.
+Verified locally: streaming chat, RAG persistence, native image generation, broker outage recovery, memory admission and retry recovery, five repository security integration tests, four application image builds, containerized Chat Mode and authenticated gateway/text Prometheus scraping.
 
-## Roadmap
+Pending: full cache behavior tests, authenticated HTTP integration coverage, image metric runtime verification, Kubernetes runtime deployment, CI execution and full-history secret audit. Grafana dashboard rendering is not yet independently confirmed. No production deployment, horizontal scaling benchmark or availability guarantee is claimed.
 
-- Persistent image history and user-scoped media storage.
-- PDF document ingestion, RAG and pgvector semantic search.
-- Asynchronous jobs, caching and stronger cancellation semantics.
-- Automated integration/security tests and observability.
-- Application containerization, local Kubernetes manifests and CI/CD.
+## CI and security
 
-## Security and cost
+The manual GitHub Actions workflow audits history, tests backend modules, performs a clean frontend build, renders Kubernetes resources and builds Docker images on a standard public-repository runner. It does not publish images or provision cloud services. The workflow is not yet verified by a successful run.
 
-Keep credentials, local configuration, generated data and model binaries out of version control. Local inference needs no paid API or cloud GPU. Download, electricity and existing hardware costs are separate. Review the licenses of third-party models and dependencies before redistribution. This project is locally exercised, not a verified production or cloud deployment.
+Keep `.env`, generated passwords, local logs, database backups and model binaries outside Git. If a secret was ever committed, revoke and rotate it even if it was subsequently removed. Keycloak runs in development mode; this setup is local-only and not hardened for internet exposure.
+
+No paid inference API or cloud service is required. Existing hardware, electricity and internet costs are separate.
