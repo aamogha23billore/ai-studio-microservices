@@ -32,5 +32,7 @@ Start-Java 'api-gateway' 8095 256
 Start-Frontend
 $env:IMAGE_DB_PASSWORD = $passwordLine.Substring('IMAGE_DB_PASSWORD='.Length).Trim()
 $env:RABBITMQ_PASSWORD = $rabbitLine.Substring('RABBITMQ_PASSWORD='.Length).Trim()
+$previousMemoryGuard = $env:AI_IMAGE_MEMORY_GUARD
+$env:AI_IMAGE_MEMORY_GUARD = 'true'
 try { Start-Java 'image-service' 9092 256 }
-finally { Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
+finally { $env:AI_IMAGE_MEMORY_GUARD = $previousMemoryGuard; Remove-Item Env:IMAGE_DB_PASSWORD -ErrorAction SilentlyContinue; Remove-Item Env:RABBITMQ_PASSWORD -ErrorAction SilentlyContinue; Remove-Variable passwordLine,rabbitLine -ErrorAction SilentlyContinue }
