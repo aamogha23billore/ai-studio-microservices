@@ -71,6 +71,7 @@ export default function ImageGenerator({ active }) {
     const [retryError, setRetryError] = useState('');
     const lock = useRef(false);
     const [job, setJob] = useState(null);
+    const [restoring, setRestoring] = useState(false);
     const jobId = job?.id;
     const running = job && !['completed','failed','cancelled'].includes(job.status);
     useEffect(() => {
@@ -132,8 +133,24 @@ export default function ImageGenerator({ active }) {
         return ()=>controller.abort();
     },[active,revision]);
 
+    useEffect(() => {
+        if (!active) return;
+        const controller = new AbortController();
+        setRestoring(true);
+        checkedFetch('/api/images/jobs/active', {signal:controller.signal})
+            .then(response=>response.json())
+            .then(rows=>{
+                if (controller.signal.aborted || lock.current || !rows.length) return;
+                lock.current=true;
+                setJob(rows[0]); setBusy('Generating'); setError('');
+            })
+            .catch(e=>{if (!controller.signal.aborted && !lock.current) setError(e.message);})
+            .finally(()=>{if (!controller.signal.aborted) setRestoring(false);});
+        return ()=>{controller.abort(); setRestoring(false);};
+    },[active]);
+
     async function retry(id) {
-        if (lock.current) return;
+        if (restoring || lock.current) return;
         lock.current=true; setBusy('Retrying image job'); setError(''); setRetryError('');
         try {
             const response=await checkedFetch('/api/images/jobs/'+id+'/retry',{method:'POST'});
@@ -149,7 +166,7 @@ export default function ImageGenerator({ active }) {
 
     async function generate(e) {
         e.preventDefault();
-        if (!prompt.trim() || lock.current) return;
+        if (restoring || !prompt.trim() || lock.current) return;
         lock.current=true; setBusy('Submitting image job'); setError(''); setJob(null);
         try {
             const response = await checkedFetch('/generate-image', {
@@ -175,8 +192,8 @@ export default function ImageGenerator({ active }) {
     return <div className="panel">
         <div className="panel-header"><h2>Generate Image</h2><p className="panel-subtitle">Describe your image. Local generation may take several minutes. Successful images are saved to your private gallery.</p></div>
         <form className="field-row" onSubmit={generate}>
-            <input type="text" value={prompt} onChange={e=>setPrompt(e.target.value)} aria-label="Image prompt" placeholder="A dragon reading a book in a library..." disabled={!!busy} maxLength={4000}/>
-            <button className="primary-btn" disabled={!!busy || !prompt.trim()}>Generate</button>
+            <input type="text" value={prompt} onChange={e=>setPrompt(e.target.value)} aria-label="Image prompt" placeholder="A dragon reading a book in a library..." disabled={restoring || !!busy} maxLength={4000}/>
+            <button className="primary-btn" disabled={restoring || !!busy || !prompt.trim()}>Generate</button>
         </form>
         {job && job.status !== 'failed' && job.status !== 'cancelled' && <div className="image-progress" role="status">
             <div className="image-progress-heading"><strong>{job.status==='completed'?'Image ready':({queued:'Queued',waiting_for_memory:'Waiting for available memory',waiting:'Waiting for inference',preparing:'Preparing model',conditioning:'Processing prompt',sampling:'Diffusion sampling',vae_decode:'Decoding image',encoding:'Encoding PNG',saving:'Saving image'}[job.stage] || 'Generating image')}</strong><span>{job.status==='completed'?'100%':job.stage==='sampling' && job.total>0 && job.completed!=null?Math.round(100*job.completed/job.total)+'% of sampling':''}</span></div>
@@ -186,17 +203,17 @@ export default function ImageGenerator({ active }) {
         {busy && (!job || busy==='Deleting image') && <p className="doc-status" role="status"><span className="spinner"/> {busy}…</p>}
         {error && <div className="error-banner" role="alert">{error}</div>}
         {active && (failedJobs.length>0 || retryError) && <section aria-label="Failed image jobs">
-            <div className="gallery-heading"><h2>Failed image requests</h2><button className="copy-response" disabled={!!busy} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
+            <div className="gallery-heading"><h2>Failed image requests</h2><button className="copy-response" disabled={restoring || !!busy} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
             {retryError && <div className="error-banner" role="alert">{retryError}</div>}
             {failedJobs.map(item=><article className="saved-image-card" key={item.id}>
                 <div className="saved-image-meta">
                     <p className="saved-image-prompt" title={item.prompt}>{item.prompt}</p>
                     <small>{item.error || 'Generation failed.'} · {3-item.retryDepth} retries remaining</small>
-                    <div className="saved-image-actions"><button className="copy-response" disabled={!!busy} onClick={()=>retry(item.id)}>Retry generation</button></div>
+                    <div className="saved-image-actions"><button className="copy-response" disabled={restoring || !!busy} onClick={()=>retry(item.id)}>Retry generation</button></div>
                 </div>
             </article>)}
         </section>}
-        <div className="gallery-heading"><h2>My image gallery</h2><button className="copy-response" disabled={!!busy || loading} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
+        <div className="gallery-heading"><h2>My image gallery</h2><button className="copy-response" disabled={restoring || !!busy || loading} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
         {galleryError && <div className="error-banner" role="alert">{galleryError}</div>}
         {loading && active && !images.length && <p className="doc-status" role="status"><span className="spinner"/> Loading gallery…</p>}
         {!loading && !galleryError && !images.length && <p className="placeholder-text">Your generated images will appear here.</p>}
