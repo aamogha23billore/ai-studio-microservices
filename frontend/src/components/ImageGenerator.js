@@ -67,6 +67,8 @@ export default function ImageGenerator({ active }) {
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [galleryError, setGalleryError] = useState('');
+    const [failedJobs, setFailedJobs] = useState([]);
+    const [retryError, setRetryError] = useState('');
     const lock = useRef(false);
     const [job, setJob] = useState(null);
     const jobId = job?.id;
@@ -86,6 +88,7 @@ export default function ImageGenerator({ active }) {
                 }
                 if (next.status === 'failed' || next.status === 'cancelled') {
                     setError(next.error || 'Generation did not complete.');
+                    setRevision(n=>n+1);
                     setBusy(''); lock.current=false; return;
                 }
             } catch(e) {
@@ -117,6 +120,32 @@ export default function ImageGenerator({ active }) {
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
     }, [active, page, revision]);
+
+    useEffect(() => {
+        if (!active) return;
+        const controller = new AbortController();
+        setRetryError('');
+        checkedFetch('/api/images/jobs/retryable', {signal:controller.signal})
+            .then(response=>response.json())
+            .then(rows=>{if (!controller.signal.aborted) setFailedJobs(rows);})
+            .catch(e=>{if (!controller.signal.aborted) setRetryError(e.message);});
+        return ()=>controller.abort();
+    },[active,revision]);
+
+    async function retry(id) {
+        if (lock.current) return;
+        lock.current=true; setBusy('Retrying image job'); setError(''); setRetryError('');
+        try {
+            const response=await checkedFetch('/api/images/jobs/'+id+'/retry',{method:'POST'});
+            const next=await response.json();
+            if (!next.id) throw new Error('Job ID missing.');
+            setJob(next); setPage(0); setRevision(n=>n+1);
+            if (['completed','failed','cancelled'].includes(next.status)) {
+                if (next.status!=='completed') setError(next.error || 'Generation did not complete.');
+                setBusy(''); lock.current=false;
+            } else setBusy('Generating');
+        } catch(e) { setRetryError(e.message); setBusy(''); lock.current=false; }
+    }
 
     async function generate(e) {
         e.preventDefault();
@@ -156,6 +185,17 @@ export default function ImageGenerator({ active }) {
         </div>}
         {busy && (!job || busy==='Deleting image') && <p className="doc-status" role="status"><span className="spinner"/> {busy}…</p>}
         {error && <div className="error-banner" role="alert">{error}</div>}
+        {active && (failedJobs.length>0 || retryError) && <section aria-label="Failed image jobs">
+            <div className="gallery-heading"><h2>Failed image requests</h2><button className="copy-response" disabled={!!busy} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
+            {retryError && <div className="error-banner" role="alert">{retryError}</div>}
+            {failedJobs.map(item=><article className="saved-image-card" key={item.id}>
+                <div className="saved-image-meta">
+                    <p className="saved-image-prompt" title={item.prompt}>{item.prompt}</p>
+                    <small>{item.error || 'Generation failed.'} · {3-item.retryDepth} retries remaining</small>
+                    <div className="saved-image-actions"><button className="copy-response" disabled={!!busy} onClick={()=>retry(item.id)}>Retry generation</button></div>
+                </div>
+            </article>)}
+        </section>}
         <div className="gallery-heading"><h2>My image gallery</h2><button className="copy-response" disabled={!!busy || loading} onClick={()=>setRevision(n=>n+1)}>Refresh</button></div>
         {galleryError && <div className="error-banner" role="alert">{galleryError}</div>}
         {loading && active && !images.length && <p className="doc-status" role="status"><span className="spinner"/> Loading gallery…</p>}
