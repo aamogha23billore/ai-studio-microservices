@@ -9,7 +9,7 @@ Build-Frontend
 Start-Infra
 if (!(Test-Port 11434)) {
     Start-Owned 'ollama' $Root 'ollama serve'
-    Wait-Port 11434
+    Wait-Http 'http://localhost:11434/api/tags' -Name 'ollama'
 }
 Start-Java 'api-gateway' 8095 256
 $env:CHAT_DB_PASSWORD = $line.Substring('CHAT_DB_PASSWORD='.Length)
