@@ -37,7 +37,7 @@ async function streamReply(id, content, signal, onToken) {
     return answer;
   } finally { await reader.cancel().catch(()=>{}); reader.releaseLock(); }
 }
-export default function useConversations() {
+export default function useConversations(enabled = true) {
   const [conversations, setConversations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -49,9 +49,9 @@ export default function useConversations() {
   const [streamingText,setStreamingText]=useState('');
   const [generating,setGenerating]=useState(false);
   const refresh = useCallback(async () => { setConversations(await request()); }, []);
-  useEffect(() => { let active = true; request().then(data=>{if(active)setConversations(data);}).catch(()=>{if(active)setError('Could not load conversation history.');}); return ()=>{active=false;}; }, []);
+  useEffect(() => { if (!enabled) return; let active = true; request().then(data=>{if(active)setConversations(data);}).catch(()=>{if(active)setError('Could not load conversation history.');}); return ()=>{active=false;}; }, [enabled]);
   async function perform(action) {
-    if (lock.current) return false;
+    if (!enabled || lock.current) return false;
     lock.current = true; setBusy(true); setError('');
     try { await action(); return true; }
     catch (e) { setError(e.message || 'Something went wrong.'); return false; }
