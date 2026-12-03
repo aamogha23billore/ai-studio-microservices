@@ -1,0 +1,30 @@
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot/common.ps1"
+Assert-Clean
+Get-Command docker,ollama -ErrorAction Stop | Out-Null
+if (!(Test-DockerReady)) { throw 'Start Docker Desktop first.' }
+$previous=$env:AI_STUDIO_MODE
+$env:AI_STUDIO_MODE='chat'
+Push-Location $Compose
+try {
+    $composeArgs=@('compose','-f','compose.yaml','-f','compose.apps.yaml','--profile','chat-app')
+    & docker @composeArgs config --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Compose validation failed.' }
+    # Build first, before loading inference models or starting application containers.
+    foreach ($service in @('api-gateway','ai-text-service','frontend')) {
+        & docker @composeArgs build $service
+        if ($LASTEXITCODE -ne 0) { throw "Build failed: $service" }
+    }
+    if (!(Test-Port 11434)) { Start-Owned 'ollama' $Root 'ollama serve' }
+    Wait-Http 'http://localhost:11434/api/tags'
+    & docker @composeArgs up -d --wait postgres keycloak
+    if ($LASTEXITCODE -ne 0) { throw 'Infrastructure startup failed.' }
+    Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration'
+    & docker @composeArgs up -d --wait --no-build api-gateway ai-text-service frontend
+    if ($LASTEXITCODE -ne 0) { throw 'Container startup failed. Inspect compose ps and logs locally.' }
+    Wait-Http 'http://localhost:8095/actuator/health'
+    Wait-Http 'http://localhost:3000'
+    & docker @composeArgs exec -T frontend node -e "fetch('http://host.docker.internal:11434/api/tags',{signal:AbortSignal.timeout(5000)}).then(r=>{if(!r.ok)process.exit(1);console.log('Ollama reachable from Docker')}).catch(()=>process.exit(1))"
+    if ($LASTEXITCODE -ne 0) { throw 'Ollama is not reachable from Docker. Do not expose its unauthenticated API to the LAN; use native Chat Mode until connectivity is resolved.' }
+    Write-Host 'Container Chat Mode ready: http://localhost:3000'
+} finally { $env:AI_STUDIO_MODE=$previous; Pop-Location }
