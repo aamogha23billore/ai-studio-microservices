@@ -7,9 +7,20 @@ New-Item -ItemType Directory -Force $State | Out-Null
 function Test-Port([int]$Port) {
     return [bool](Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
 }
-function Wait-Http([string]$Url, [int]$Seconds = 180) {
+function Assert-OwnedAlive([string]$Name) {
+    if (!$Name) { return }
+    $record = Join-Path $State "$Name.json"
+    if (!(Test-Path $record)) { throw "Missing launcher record for $Name." }
+    $owner = Get-Content $record -Raw | ConvertFrom-Json
+    $p = Get-Process -Id $owner.Id -ErrorAction SilentlyContinue
+    if (!$p -or $p.StartTime.ToUniversalTime().Ticks.ToString() -ne $owner.StartTicks) {
+        throw "$Name exited during startup. Inspect $(Join-Path $State "$Name.log") locally (redact secrets before sharing)."
+    }
+}
+function Wait-Http([string]$Url, [int]$Seconds = 180, [string]$Name = '') {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
+        Assert-OwnedAlive $Name
         try {
             $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 3
             if ($response.StatusCode -eq 200) { return }
@@ -18,9 +29,10 @@ function Wait-Http([string]$Url, [int]$Seconds = 180) {
     } while ((Get-Date) -lt $deadline)
     throw "Service not ready: $Url. Check its terminal."
 }
-function Wait-Port([int]$Port, [int]$Seconds = 180) {
+function Wait-Port([int]$Port, [int]$Seconds = 180, [string]$Name = '') {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
+        Assert-OwnedAlive $Name
         if (Test-Port $Port) { return }
         Start-Sleep -Seconds 2
     } while ((Get-Date) -lt $deadline)
@@ -85,7 +97,8 @@ function Start-Java([string]$Name,[int]$Port,[int]$Heap) {
     $jar = Join-Path $directory "target/$Name-0.0.1-SNAPSHOT.jar"
     if (!(Test-Path $jar -PathType Leaf)) { throw "Run Build-Java for $Name first." }
     Start-Owned $Name $directory ('java.exe -Xmx{0}m -Duser.timezone=UTC -jar "{1}"' -f $Heap,$jar)
-    Wait-Port $Port
+    Wait-Port $Port -Name $Name
+    if ($Name -eq 'api-gateway') { Wait-Http 'http://localhost:8095/actuator/health' -Name $Name }
 }
 function Build-Frontend {
     Write-Host 'Building production frontend...'
@@ -97,7 +110,7 @@ function Build-Frontend {
 }
 function Start-Frontend {
     Start-Owned 'frontend' (Join-Path $Root 'frontend') 'node.exe server.mjs'
-    Wait-Http 'http://localhost:3000'
+    Wait-Http 'http://localhost:3000' -Name 'frontend'
     Write-Host 'Open http://localhost:3000' -ForegroundColor Green
 }
 function Assert-Clean {
