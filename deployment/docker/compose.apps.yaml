@@ -1,0 +1,91 @@
+# Merge with compose.yaml; select exactly one application profile.
+services:
+  api-gateway:
+    build: ../../backend/api-gateway
+    profiles: ["chat-app", "image-app"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/ai-studio
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/ai-studio/protocol/openid-connect/certs
+      TEXT_SERVICE_URL: http://ai-text-service:9091
+      IMAGE_SERVICE_URL: http://image-service:9092
+    ports: ["127.0.0.1:8095:8095"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8095'"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      keycloak:
+        condition: service_started
+  ai-text-service:
+    build: ../../backend/ai-text-service
+    profiles: ["chat-app"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      SERVER_ADDRESS: 0.0.0.0
+      CHAT_DB_URL: jdbc:postgresql://postgres:5432/ai_chat
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD:?Set CHAT_DB_PASSWORD}
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/ai-studio
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/ai-studio/protocol/openid-connect/certs
+    mem_limit: 896m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9091'"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+  image-service:
+    build: ../../backend/image-service
+    profiles: ["image-app"]
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_ADDRESS: 0.0.0.0
+      IMAGE_DB_URL: jdbc:postgresql://postgres:5432/ai_image
+      IMAGE_DB_PASSWORD: ${IMAGE_DB_PASSWORD:-}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}
+      AI_IMAGE_BROKER_HOST: rabbitmq
+      AI_IMAGE_BROKER_PORT: 5672
+      AI_IMAGE_CACHE_ENABLED: "true"
+      AI_IMAGE_CACHE_HOST: valkey
+      AI_IMAGE_CACHE_PORT: 6379
+      AI_IMAGE_MEMORY_GUARD: "false"
+      IMAGE_ENGINE_URL: http://host.docker.internal:7860
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/ai-studio
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/ai-studio/protocol/openid-connect/certs
+    mem_limit: 640m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9092'"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        VITE_AI_STUDIO_MODE: ${AI_STUDIO_MODE:-chat}
+    profiles: ["chat-app", "image-app"]
+    environment:
+      GATEWAY_HOST: api-gateway
+      FRONTEND_HOST: 0.0.0.0
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      api-gateway:
+        condition: service_healthy
