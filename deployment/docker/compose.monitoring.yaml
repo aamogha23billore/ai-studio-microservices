@@ -4,20 +4,24 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: monitoring
       MANAGEMENT_ADDRESS: 0.0.0.0
+      MONITORING_PASSWORD: ${MONITORING_PASSWORD:-}
   ai-text-service:
     environment:
       SPRING_PROFILES_ACTIVE: monitoring
       MANAGEMENT_ADDRESS: 0.0.0.0
+      MONITORING_PASSWORD: ${MONITORING_PASSWORD:-}
   image-service:
     environment:
       SPRING_PROFILES_ACTIVE: monitoring
       MANAGEMENT_ADDRESS: 0.0.0.0
+      MONITORING_PASSWORD: ${MONITORING_PASSWORD:-}
   prometheus:
     image: prom/prometheus:v3.5.0
     profiles: ["monitoring"]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=24h", "--storage.tsdb.retention.size=256MB"]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../.local-run/monitoring-password:/run/ai-studio/monitoring-password:ro
     ports: ["127.0.0.1:9090:9090"]
     mem_limit: 384m
   grafana:
