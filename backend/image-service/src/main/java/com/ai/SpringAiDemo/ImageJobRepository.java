@@ -32,6 +32,40 @@ public class ImageJobRepository {
         return new ImageJobService.Status(id, "queued", "queued", null, null, null, null);
     }
 
+    public record FailedJob(UUID id, String prompt, String error, int retryDepth) {}
+
+    public List<FailedJob> retryable(String owner) {
+        return jdbc.query("""
+            SELECT j.id,j.prompt,j.error,j.retry_depth FROM image_jobs j
+            WHERE j.owner_id=? AND j.status='failed' AND j.retry_depth<3
+            AND NOT EXISTS (SELECT 1 FROM image_jobs child WHERE child.retry_of=j.id)
+            ORDER BY j.created_at DESC LIMIT 20
+            """,(rs,n)->new FailedJob(rs.getObject("id",UUID.class),rs.getString("prompt"),
+                rs.getString("error"),rs.getInt("retry_depth")),owner);
+    }
+
+    @Transactional
+    public ImageJobService.Status retry(String owner, UUID original) {
+        jdbc.query("SELECT pg_advisory_xact_lock(741826301)", rs -> { rs.next(); return null; });
+        var parent = jdbc.query("""
+            SELECT id,prompt,error,retry_depth FROM image_jobs WHERE id=? AND owner_id=? AND status='failed'
+            """,(rs,n)->new FailedJob(rs.getObject("id",UUID.class),rs.getString("prompt"),
+                rs.getString("error"),rs.getInt("retry_depth")),original,owner);
+        if (parent.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Failed job not found.");
+        var existing = jdbc.query("SELECT id FROM image_jobs WHERE retry_of=? AND owner_id=?",
+            (rs,n)->rs.getObject("id",UUID.class),original,owner);
+        if (!existing.isEmpty()) return status(owner,existing.getFirst());
+        var source=parent.getFirst();
+        if (source.retryDepth()>=3) throw new ResponseStatusException(HttpStatus.CONFLICT,"Retry limit reached.");
+        Long active=jdbc.queryForObject("SELECT count(*) FROM image_jobs WHERE status IN ('queued','generating')",Long.class);
+        if (active!=null && active>0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Image generation already running.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("INSERT INTO image_jobs(id,owner_id,prompt,retry_of,retry_depth) VALUES (?,?,?,?,?)",
+            id,owner,source.prompt(),original,source.retryDepth()+1);
+        jdbc.update("INSERT INTO image_job_outbox(job_id) VALUES (?)",id);
+        return status(owner,id);
+    }
+
     public ImageJobService.Status status(String owner, UUID id) {
         var rows = jdbc.query("""
             SELECT id,status,stage,completed_steps,total_steps,image_id,error
