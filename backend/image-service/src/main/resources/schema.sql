@@ -42,3 +42,8 @@ CREATE TABLE IF NOT EXISTS image_job_outbox (
 );
 CREATE INDEX IF NOT EXISTS image_job_outbox_pending_idx
     ON image_job_outbox(next_attempt_at, created_at) WHERE published_at IS NULL;
+
+-- Each retry is a new job, keeping original dead-letter messages harmless.
+ALTER TABLE image_jobs ADD COLUMN IF NOT EXISTS retry_of UUID REFERENCES image_jobs(id);
+ALTER TABLE image_jobs ADD COLUMN IF NOT EXISTS retry_depth INTEGER NOT NULL DEFAULT 0 CHECK (retry_depth BETWEEN 0 AND 3);
+CREATE UNIQUE INDEX IF NOT EXISTS image_jobs_retry_of_unique ON image_jobs(retry_of) WHERE retry_of IS NOT NULL;
