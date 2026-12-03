@@ -1,6 +1,8 @@
 name: AI Studio CI
-# Manual only until local validation is complete.
+# Public-repository checks; no deployment or paid runners.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +20,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Audit repository history (redacted)
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact --no-banner
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --log-opts="--all" --redact=100 --no-banner
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
