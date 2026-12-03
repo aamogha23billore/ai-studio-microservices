@@ -27,6 +27,16 @@ public class GenAIImageController {
         return jobs.submit(jwt.getSubject(), request.getPrompt());
     }
 
+    @GetMapping("/api/images/jobs/retryable")
+    public ResponseEntity<List<ImageJobRepository.FailedJob>> retryable(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.retryable(jwt.getSubject()));
+    }
+
+    @PostMapping("/api/images/jobs/{id}/retry")
+    public ResponseEntity<ImageJobService.Status> retry(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(jobs.retry(jwt.getSubject(),id));
+    }
+
     @GetMapping("/api/images/jobs/{id}")
     public ResponseEntity<ImageJobService.Status> job(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.status(jwt.getSubject(), id));
