@@ -38,3 +38,6 @@ application-local.yml
 .idea/
 .vscode/
 *.iml
+
+# Local lifecycle logs and process metadata
+.local-run/

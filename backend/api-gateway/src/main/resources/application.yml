@@ -1,0 +1,54 @@
+server:
+  port: ${SERVER_PORT:8095}
+spring:
+  application:
+    name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ai-studio}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8180/realms/ai-studio/protocol/openid-connect/certs}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 120s
+          routes:
+            - id: ai-text-service
+              uri: ${TEXT_SERVICE_URL:http://localhost:9091}
+              predicates:
+                - Path=/ask-ai,/recipe-creator
+                - Method=GET
+            - id: conversations
+              uri: ${TEXT_SERVICE_URL:http://localhost:9091}
+              predicates:
+                - Path=/api/conversations,/api/conversations/**
+            - id: documents
+              uri: ${TEXT_SERVICE_URL:http://localhost:9091}
+              predicates:
+                - Path=/api/documents,/api/documents/**
+              metadata:
+                response-timeout: 3600000
+              filters:
+                - name: RequestSize
+                  args:
+                    maxSize: 11MB
+            - id: image-history
+              uri: ${IMAGE_SERVICE_URL:http://localhost:9092}
+              predicates:
+                - Path=/api/images,/api/images/**
+            - id: image-service
+              metadata:
+                response-timeout: 610000
+              uri: ${IMAGE_SERVICE_URL:http://localhost:9092}
+              predicates:
+                - Path=/generate-image
+                - Method=POST
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

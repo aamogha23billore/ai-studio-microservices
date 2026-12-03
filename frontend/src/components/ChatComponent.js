@@ -1,75 +1,30 @@
-import React, { useState } from "react";
-import { renderMarkdown } from "../utils/markdown";
+import React, { useEffect, useRef, useState } from 'react';
+import { renderMarkdown } from '../utils/markdown';
 
-function ChatComponent() {
-    const [prompt, setPrompt] = useState('');
-    const [chatResponse, setChatResponse] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState('');
-
-    const askAI = async () => {
-        if (!prompt.trim() || isLoading) return;
-
-        setIsLoading(true);
-        setError('');
-        try {
-            const response = await fetch(`/ask-ai?prompt=${encodeURIComponent(prompt)}`);
-            if (!response.ok) {
-                throw new Error(`Server responded with ${response.status}`);
-            }
-            const data = await response.text();
-            setChatResponse(data);
-        } catch (err) {
-            console.error("Error generating response: ", err);
-            setError("Something went wrong talking to the AI. Please check the backend is running and try again.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleKeyDown = (e) => {
-        if (e.key === 'Enter') {
-            askAI();
-        }
-    };
-
-    return (
-        <div className="panel">
-            <div className="panel-header">
-                <h2>Ask AI</h2>
-                <p className="panel-subtitle">Chat with the model — ask anything and get a straight answer.</p>
-            </div>
-
-            <div className="field-row">
-                <input
-                    type="text"
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Ask the AI something..."
-                    disabled={isLoading}
-                />
-                <button className="primary-btn" onClick={askAI} disabled={isLoading || !prompt.trim()}>
-                    {isLoading ? <span className="spinner" /> : 'Ask AI'}
-                </button>
-            </div>
-
-            {error && <div className="error-banner">{error}</div>}
-
-            {(chatResponse || isLoading) && (
-                <div className="output-card">
-                    {isLoading && !chatResponse ? (
-                        <p className="placeholder-text">Thinking...</p>
-                    ) : (
-                        <p
-                            className="chat-response"
-                            dangerouslySetInnerHTML={{ __html: renderMarkdown(chatResponse) }}
-                        />
-                    )}
-                </div>
-            )}
-        </div>
-    );
+export default function ChatComponent({ messages, pending, busy, error, title, onSend, onRetry, streamingText = '', generating = false, onStop }) {
+  const [prompt, setPrompt] = useState('');
+  const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [messages, pending, streamingText]);
+  async function submit(e) {
+    e.preventDefault();
+    const text = prompt.trim();
+    if (!text || busy) return;
+    setPrompt('');
+    if (!(await onSend(text))) setPrompt(text);
+  }
+  return <div className="chat-workspace">
+    <div className="chat-heading"><h2>{title || 'New conversation'}</h2><span>Private conversation</span></div>
+    <div className="chat-transcript" aria-live="polite">
+      {!messages.length && !pending && <div className="chat-empty"><span className="brand-mark" aria-hidden="true">✦</span><h3>What can I help you with?</h3><p>Explore ideas, solve problems or learn something new.</p><div className="suggestions">{['Explain Docker with an example', 'Help me prepare for a Java interview', 'Explain how REST APIs work'].map(s => <button key={s} type="button" disabled={busy} onClick={() => setPrompt(s)}>{s}</button>)}</div></div>}
+      {messages.map(m => <article key={m.id} className={'chat-message '+m.role}><div className="message-label">{m.role === 'user' ? 'You' : 'AI Studio'}</div><div className="chat-response" dangerouslySetInnerHTML={{__html:renderMarkdown(m.content)}}/>{m.role === 'assistant' && <button type="button" className="copy-response" onClick={()=>navigator.clipboard.writeText(m.content).catch(()=>{})}>Copy response</button>}</article>)}
+      {pending && <><article className="chat-message user"><div className="message-label">You</div><div className="chat-response" style={{whiteSpace:'pre-wrap'}}>{pending}</div></article><article className="chat-message assistant"><div className="message-label">AI Studio</div>{streamingText ? <div className="chat-response" dangerouslySetInnerHTML={{__html:renderMarkdown(streamingText)}}/> : <p className="placeholder-text"><span className="spinner spinner-dark"/> Generating response…</p>}</article></>}
+      <div ref={end}/>
+    </div>
+    {error && <div className="error-banner" role="alert">{error} <button className="history-action" onClick={onRetry} disabled={busy}>Reload history</button></div>}
+    <form className="chat-composer" onSubmit={submit}>
+      <textarea aria-label="Your AI prompt" placeholder="Ask anything…" value={prompt} maxLength={4000} disabled={busy} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submit(e);}}}/>
+      {generating ? <button className="primary-btn" type="button" onClick={onStop}>■ Stop</button> : <button className="primary-btn" type="submit" disabled={busy||!prompt.trim()} aria-label="Ask AI">{busy?'Please wait…':'Send ↑'}</button>}
+    </form>
+    <p className="composer-note">Enter to send · Shift + Enter for a new line</p>
+  </div>;
 }
-
-export default ChatComponent;
