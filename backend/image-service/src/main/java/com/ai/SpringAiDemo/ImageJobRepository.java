@@ -66,6 +66,17 @@ public class ImageJobRepository {
         return status(owner,id);
     }
 
+    public List<ImageJobService.Status> active(String owner) {
+        return jdbc.query("""
+            SELECT id,status,stage,completed_steps,total_steps,image_id,error
+            FROM image_jobs WHERE owner_id=? AND status IN ('queued','generating')
+            ORDER BY created_at DESC LIMIT 1
+            """,(rs,n)->new ImageJobService.Status(
+                rs.getObject("id",UUID.class),rs.getString("status"),rs.getString("stage"),
+                rs.getObject("completed_steps",Integer.class),rs.getObject("total_steps",Integer.class),
+                rs.getObject("image_id",UUID.class),rs.getString("error")),owner);
+    }
+
     public ImageJobService.Status status(String owner, UUID id) {
         var rows = jdbc.query("""
             SELECT id,status,stage,completed_steps,total_steps,image_id,error
