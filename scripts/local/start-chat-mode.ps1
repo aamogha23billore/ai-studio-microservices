@@ -5,7 +5,9 @@ $line = Get-Content (Join-Path $Compose '.env') | Where-Object { $_ -match '^CHA
 if (!$line) { throw 'CHAT_DB_PASSWORD missing from deployment/docker/.env' }
 Build-Java 'api-gateway'
 Build-Java 'ai-text-service'
-Build-Frontend
+$previousFrontendMode = $env:VITE_AI_STUDIO_MODE
+$env:VITE_AI_STUDIO_MODE = 'chat'
+try { Build-Frontend } finally { $env:VITE_AI_STUDIO_MODE = $previousFrontendMode }
 Start-Infra
 if (!(Test-Port 11434)) {
     Start-Owned 'ollama' $Root 'ollama serve'
