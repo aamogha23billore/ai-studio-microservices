@@ -11,6 +11,7 @@ foreach ($file in Get-ChildItem $State -Filter '*.json') {
 }
 if ((Test-Port 11434) -and (Get-Command ollama -ErrorAction SilentlyContinue)) { & ollama stop llama3.2:1b }
 if (Test-DockerReady) {
+    & docker stop ai-studio-prometheus-1 ai-studio-grafana-1 2>$null | Out-Null
     Push-Location $Compose
     try { & docker compose -f compose.yaml -f compose.apps.yaml --profile messaging --profile chat-app --profile image-app stop; if ($LASTEXITCODE -ne 0) { throw 'Compose stop failed.' } }
     finally { Pop-Location }
