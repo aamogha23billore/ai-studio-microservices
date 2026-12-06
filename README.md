@@ -1,6 +1,27 @@
-# AI Studio — Local Generative AI Microservices
+# AI Studio | Local Generative AI Microservices
 
-A resource-aware Java microservices platform for private AI conversations, PDF document intelligence and asynchronous image generation. Local inference avoids paid AI APIs and cloud GPU dependencies.
+**Private AI chat, document intelligence and asynchronous image generation — engineered for resource-constrained hardware.**
+
+[![CI verification](https://img.shields.io/badge/CI-verified-brightgreen)](https://github.com/aamogha23billore/ai-studio-microservices/actions/runs/47625875599)
+![Java](https://img.shields.io/badge/Java-21-ED8B00)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.1.1-6DB33F)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-runtime_verified-326CE5)
+![Valkey](https://img.shields.io/badge/Valkey-cache_verified-3074B5)
+![React](https://img.shields.io/badge/React-18-61DAFB)
+
+A resource-aware Java microservices platform combining local LLM inference, retrieval-augmented generation (RAG), event-driven image processing and secure, persistent user workspaces. Runs locally without paid AI APIs or cloud GPU dependencies.
+
+## Engineering impact
+
+| 64.7% lower process memory snapshot | 5/5 Kubernetes pods ready | 12/12 local integration tests passed | 420 cache evictions |
+| :---: | :---: | :---: | :---: |
+| 1,495 → 526.98 MB combined Java/Node memory | Verified local Chat Mode deployment | 5 repository security + 7 cache tests | 600 writes, 180 retained in isolated 8 MB cache |
+
+Measurements are local development observations, not controlled production benchmarks. See [verification evidence](#observed-results-and-limitations) for methodology and scope.
+
+## Contents
+
+[Features](#highlights) · [Architecture](#architecture) · [Engineering design](#engineering-design) · [Technology stack](#technology-stack) · [Quick start](#windows-setup) · [Kubernetes](#kubernetes-chat-mode) · [API](#api-overview) · [Verification](#local-verification) · [Results](#observed-results-and-limitations) · [CI and security](#ci-and-security)
 
 ## Highlights
 
@@ -36,6 +57,75 @@ flowchart LR
 
 The diagram describes logical components across operating modes; the entire stack is not intended to run concurrently on a 16 GB laptop. Native inference remains outside Docker to retain access to the Windows inference runtime.
 
+## Engineering design
+
+### Document intelligence (RAG)
+
+```mermaid
+flowchart TD
+    PDF["PDF upload"] --> Extract["PDFBox text extraction"]
+    Extract --> Chunk["Bounded overlapping chunks"]
+    Chunk --> Embed["Ollama embeddings"]
+    Embed --> Store[("PostgreSQL / pgvector")]
+    Question["User question"] --> Search["Owner-scoped hybrid retrieval"]
+    Store --> Search
+    Search --> Context["Ranked context and source excerpts"]
+    Context --> Model["Local LLM"]
+    Model --> Answer["Answer and source references"]
+```
+
+### Asynchronous image generation
+
+```mermaid
+sequenceDiagram
+    participant UI as Client
+    participant API as Image Service
+    participant DB as PostgreSQL
+    participant MQ as RabbitMQ
+    participant W as Image Worker
+    participant SD as Native inference
+    UI->>API: Submit authenticated job
+    API->>DB: Insert job and outbox atomically
+    API-->>UI: 202 Accepted and job ID
+    API->>MQ: Publish persistent outbox event
+    MQ->>W: Deliver job
+    W->>DB: Claim job
+    W->>SD: Generate when memory admission allows
+    SD-->>W: Image result
+    W->>DB: Commit image and terminal job status
+    UI->>API: Poll job status
+    API-->>UI: Progress or completed image
+```
+
+### Deployment topology — Kubernetes Chat Mode
+
+```mermaid
+flowchart LR
+    Browser["Browser on localhost"] -->|Port forward 3000| FE
+    Browser -->|Port forward 8180| KC
+    subgraph K["Docker Desktop Kubernetes · ai-studio-chat"]
+        FE["Frontend"] --> GW["API Gateway"]
+        GW --> TEXT["AI Text Service"]
+        GW -. JWKS .-> KC["Keycloak"]
+        TEXT --> PG["PostgreSQL StatefulSet"]
+        KC --> PG
+        PG --> PVC[("5 GiB persistent volume")]
+    end
+    TEXT --> OL["Native host Ollama"]
+```
+
+### Design decisions and trade-offs
+
+| Decision | Reason / trade-off |
+|---|---|
+| Local inference | Avoid paid AI APIs; throughput depends on host hardware |
+| Transactional outbox | Durable job submission across database and broker outages; eventual delivery requires a dispatcher |
+| Single image consumer and memory admission | Protect limited host RAM; bounds parallel inference throughput |
+| Owner-scoped cache-aside | Faster repeated payload access without trusting cache for authorization; PostgreSQL ownership lookup remains required |
+| Separate chat/image modes | Reduce resource contention; the complete stack is not intended to run concurrently |
+| StatefulSet and persistent volume | Preserve local database state across pod recreation; single-node storage is not high availability |
+| Production frontend build and direct JVM execution | Remove development-server and Maven runtime overhead |
+
 ## Technology stack
 
 | Layer | Technology |
@@ -70,6 +160,14 @@ scripts/local/               # Startup, shutdown and verification
 ```
 
 ## Windows setup
+
+Clone the repository first:
+
+```powershell
+git clone https://github.com/aamogha23billore/ai-studio-microservices.git
+cd ai-studio-microservices
+```
+
 
 Install Git, Java 21+, Maven, Node 22, Docker Desktop (WSL2), PowerShell and Ollama. From the repository root, create a private `deployment/docker/.env` containing independent strong values for `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `CHAT_DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, and (for image mode) `IMAGE_DB_PASSWORD` and `RABBITMQ_PASSWORD`. Reuse existing database credentials when restarting persistent volumes. Never commit real secrets.
 
@@ -200,7 +298,9 @@ These results are local functional checks, not production load benchmarks. The e
 
 ## CI and security
 
-The pull-request and manual GitHub Actions workflow audits history, tests backend modules, performs a clean frontend build, renders Kubernetes resources and builds Docker images on a standard public-repository runner. It does not publish images or provision cloud services. The initial platform pull request passed CI (run 47231067482), including full-history secret scanning, backend tests, frontend build, manifest and Compose validation, and four Docker image builds. Opt-in local integration tests and Kubernetes runtime checks are performed separately.
+Reviewed security-scan exceptions are limited to four historical fingerprints for non-secret internal gateway URLs; all other findings remain enforced.
+
+The pull-request and manual GitHub Actions workflow audits history, tests backend modules, performs a clean frontend build, renders Kubernetes resources and builds Docker images on a standard public-repository runner. It does not publish images or provision cloud services. The [initial platform CI run](https://github.com/aamogha23billore/ai-studio-microservices/actions/runs/47231067482) and [Kubernetes/cache verification CI run](https://github.com/aamogha23billore/ai-studio-microservices/actions/runs/47625875599) passed, including full-history secret scanning, backend tests, frontend build, manifest and Compose validation, and four Docker image builds. Opt-in local integration tests and Kubernetes runtime checks are performed separately.
 
 Keep `.env`, generated passwords, local logs, database backups and model binaries outside Git. If a secret was ever committed, revoke and rotate it even if it was subsequently removed. Keycloak runs in development mode; this setup is local-only and not hardened for internet exposure.
 
