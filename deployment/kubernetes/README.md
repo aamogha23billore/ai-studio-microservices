@@ -1,12 +1,22 @@
 # Local Kubernetes Chat Mode
 
-Experimental local-only deployment for Docker Desktop Kubernetes. This is not a cloud deployment or a production configuration.
+Runtime-verified local-only deployment for Docker Desktop Kubernetes. This is not a cloud deployment or a production configuration.
 
 ## Prerequisites
 - Docker Desktop Kubernetes enabled, kubectl context docker-desktop, and a default dynamic storage class.
 - Local images ai-studio-api-gateway:latest, ai-studio-ai-text-service:latest, ai-studio-frontend:latest built for Chat Mode and visible to the Kubernetes node. If pods report ErrImageNeverPull, the local image store is not shared; resolve that before proceeding.
 - Native Ollama reachable at host.docker.internal:11434 from a pod. Do not expose unauthenticated inference to the LAN.
 - Stop the existing application and Compose infrastructure before running the Kubernetes version. The 3 GiB WSL memory cap may be insufficient for Kubernetes overhead; manifest resource limits are not measured consumption.
+
+## Automated startup
+
+From the repository root, after stopping Compose/native applications:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-kubernetes-chat.ps1
+```
+
+The script creates or reuses local credentials, deploys the workloads, verifies connectivity and starts localhost-only port forwards. Register a new account; Compose identities and data are separate.
 
 ## Render without deploying
 From repository root:
@@ -42,5 +52,21 @@ kubectl -n ai-studio-chat scale statefulset postgres --replicas=0
 ```
 Reapply Kustomize to restore replicas. Do not delete the namespace or PVC unless you explicitly intend to remove the separate Kubernetes database.
 
+## Bootstrap recovery
+
+If initial PostgreSQL setup was interrupted, preserve the PVC and existing Secret. Ensure the shell script uses LF line endings (enforced by repository .gitattributes), apply the manifests and run the idempotent bootstrap explicitly:
+
+```powershell
+kubectl --context docker-desktop apply -k deployment/kubernetes/chat
+kubectl --context docker-desktop -n ai-studio-chat rollout status statefulset/postgres --timeout=180s
+kubectl --context docker-desktop -n ai-studio-chat exec postgres-0 -- sh /docker-entrypoint-initdb.d/01-init.sh
+```
+
+After successful initialization, restart the Keycloak and text deployments. The bootstrap creates missing roles/databases and does not rotate existing credentials.
+
+## Verified runtime
+
+Docker Desktop Kubernetes v1.34.1, single-node kubeadm: five ready pods, bound 5 GiB hostpath PVC, gateway/Keycloak/Ollama connectivity, anonymous request rejection, manual registration and authenticated chat. Conversation history and continued chat were confirmed after PostgreSQL pod recreation with the original PVC.
+
 ## Limitations
-Only Chat Mode is included. The image worker is intentionally excluded until a host memory guard is available in Kubernetes. Native Windows inference and Docker Desktop Kubernetes networking, resource consumption, storage provisioning, and authenticated runtime flows require local verification. No EKS, paid infrastructure, public ingress or external load balancer is configured. Secrets are Kubernetes Secrets, not an encrypted external secret manager. No production availability claims.
+Only Chat Mode is included. The image worker is intentionally excluded until a host memory guard is available in Kubernetes. Resource consumption varies by host; the verified local runtime is not a production benchmark. No EKS, paid infrastructure, public ingress or external load balancer is configured. Secrets are Kubernetes Secrets, not an encrypted external secret manager. No production availability claims.
