@@ -44,5 +44,5 @@ Start-Owned 'k8s-keycloak-forward' $Root 'kubectl --context docker-desktop -n ai
 Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration' -Name 'k8s-keycloak-forward'
 Start-Owned 'k8s-frontend-forward' $Root 'kubectl --context docker-desktop -n ai-studio-chat port-forward svc/frontend 3000:3000 --address 127.0.0.1'
 Wait-Http 'http://localhost:3000' -Name 'k8s-frontend-forward'
-Invoke-Kube get pods,pvc,svc
+Invoke-Kube get 'pods,pvc,svc'
 Write-Host 'PASS: Kubernetes Chat Mode startup, bound storage, pod readiness and internal connectivity. Open http://localhost:3000.'
