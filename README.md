@@ -10,7 +10,7 @@ A resource-aware Java microservices platform for private AI conversations, PDF d
 - User-scoped image gallery with optional Valkey payload caching; PostgreSQL remains the source of truth.
 - Keycloak OIDC authorization code with PKCE, JWT resource servers and owner-scoped database queries.
 - Memory-aware native image admission, active-job restoration, progress reporting and separate chat/image operating modes.
-- Multi-stage non-root Docker application images, local Kubernetes Chat Mode manifests, Prometheus/Grafana and manual GitHub Actions CI.
+- Multi-stage non-root Docker application images, locally validated Kubernetes Chat Mode, Prometheus/Grafana and pull-request/manual GitHub Actions CI.
 
 ## Architecture
 
@@ -64,7 +64,7 @@ backend/
 frontend/
 deployment/
   docker/                   # Infrastructure, apps and monitoring overlays
-  kubernetes/chat/           # Isolated experimental local Chat Mode
+  kubernetes/chat/           # Isolated local Chat Mode
 scripts/local/               # Startup, shutdown and verification
 .github/workflows/ci.yml
 ```
@@ -112,6 +112,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-image-mo
 Open http://localhost:3000 and sign in or register. Keycloak is at http://localhost:8180. With monitoring enabled, Prometheus is at http://localhost:9090 and Grafana at http://localhost:3001 (admin password in ignored `.local-run/grafana-password`). Inactive service scrape targets may show DOWN by design. Management scrape endpoints require dedicated credentials and are not published to the host by Compose.
 
 The container image worker is buildable but **not supported for runtime use until host-memory protection is implemented**. Do not start the image-app profile manually. Native Image Mode is the supported image workflow.
+
+## Kubernetes Chat Mode
+
+Local deployment on Docker Desktop Kubernetes with five workloads, internal ClusterIP services, Keycloak authentication, PostgreSQL StatefulSet and a 5 GiB persistent volume. Native Ollama remains on the host. Stop Compose/native application processes before starting Kubernetes. Build the local Chat Mode images first and select the docker-desktop context.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/start-kubernetes-chat.ps1
+```
+
+The script reuses existing credentials, checks rollouts, PVC binding, service connectivity and anonymous request rejection, and establishes localhost port forwards. See [deployment instructions](deployment/kubernetes/README.md) for shutdown and database bootstrap recovery.
 
 ## API overview
 
@@ -166,11 +176,31 @@ These are individual development snapshots, not controlled benchmarks; the Docke
 
 Verified locally: streaming chat, RAG persistence, native image generation, broker outage recovery, memory admission and retry recovery, five repository security integration tests, four application image builds, containerized Chat Mode and authenticated gateway/text Prometheus scraping.
 
-Pending: full cache behavior tests, authenticated HTTP integration coverage, image metric runtime verification, Kubernetes runtime deployment, CI execution and full-history secret audit. Grafana dashboard rendering is not yet independently confirmed. No production deployment, horizontal scaling benchmark or availability guarantee is claimed.
+### Kubernetes and cache verification
+
+| Verification | Observed local result |
+|---|---|
+| Docker Desktop Kubernetes v1.34.1, kubeadm | Five of five pods ready |
+| PostgreSQL persistent storage | 5 GiB hostpath PVC bound; same volume retained across StatefulSet restart |
+| Service networking | Gateway, Keycloak and host Ollama connectivity passed |
+| Authentication | Anonymous request rejected; registration, sign-in and chat confirmed manually |
+| Persistence | Conversation history and chat confirmed after PostgreSQL pod recreation |
+| Valkey integration | Seven tests passed against local PostgreSQL and Valkey |
+| Cache behavior | Hit/miss, configured five-minute TTL, accelerated expiry, deletion eviction, ownership, stale entries, corrupted entries, simulated connection failure and disabled-cache fallback |
+| Isolated memory pressure | 8 MB maxmemory, allkeys-lru; 600 successful writes, 420 evictions, 180 keys retained |
+
+```powershell
+# Stop other operating modes first; requires local Docker Compose credentials
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/verify-cache.ps1
+# Disposable network-isolated Valkey container, independent of application cache
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local/verify-cache-lru.ps1
+```
+
+These results are local functional checks, not production load benchmarks. The eviction test verifies eviction under the configured LRU policy, not exact eviction ordering. Full automated authenticated HTTP coverage, image metric runtime verification and independent Grafana dashboard rendering are outside the verified scope. No production deployment, horizontal scaling benchmark or availability guarantee is claimed.
 
 ## CI and security
 
-The manual GitHub Actions workflow audits history, tests backend modules, performs a clean frontend build, renders Kubernetes resources and builds Docker images on a standard public-repository runner. It does not publish images or provision cloud services. The workflow is not yet verified by a successful run.
+The pull-request and manual GitHub Actions workflow audits history, tests backend modules, performs a clean frontend build, renders Kubernetes resources and builds Docker images on a standard public-repository runner. It does not publish images or provision cloud services. The initial platform pull request passed CI (run 47231067482), including full-history secret scanning, backend tests, frontend build, manifest and Compose validation, and four Docker image builds. Opt-in local integration tests and Kubernetes runtime checks are performed separately.
 
 Keep `.env`, generated passwords, local logs, database backups and model binaries outside Git. If a secret was ever committed, revoke and rotate it even if it was subsequently removed. Keycloak runs in development mode; this setup is local-only and not hardened for internet exposure.
 
