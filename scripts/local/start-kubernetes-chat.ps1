@@ -34,9 +34,12 @@ foreach ($name in @('keycloak','api-gateway','ai-text-service','frontend')) {
 }
 $phase=& kubectl @k get pvc postgres-data -o 'jsonpath={.status.phase}'
 if ($LASTEXITCODE -ne 0 -or $phase -ne 'Bound') { throw 'PostgreSQL PVC is not Bound.' }
-Invoke-Kube exec postgres-0 -- psql -U ai_admin -d ai_chat -tAc "SELECT extname FROM pg_extension WHERE extname='vector'"
-Invoke-Kube exec deploy/frontend -- node -e "Promise.all([fetch('http://api-gateway:8095/actuator/health'),fetch('http://keycloak:8080/realms/ai-studio/.well-known/openid-configuration'),fetch('http://host.docker.internal:11434/api/tags')]).then(rs=>{if(rs.some(r=>!r.ok))process.exit(1);console.log('PASS: gateway, Keycloak and Ollama connectivity')}).catch(()=>process.exit(1))"
-Invoke-Kube exec deploy/frontend -- node -e "fetch('http://api-gateway:8095/api/conversations').then(r=>{if(r.status!==401)process.exit(1);console.log('PASS: anonymous requests rejected')}).catch(()=>process.exit(1))"
+& kubectl @k exec postgres-0 -- psql -U ai_admin -d ai_chat -tAc "SELECT extname FROM pg_extension WHERE extname='vector'"
+if ($LASTEXITCODE -ne 0) { throw 'Database extension query failed.' }
+& kubectl @k exec deploy/frontend -- node -e "Promise.all([fetch('http://api-gateway:8095/actuator/health'),fetch('http://keycloak:8080/realms/ai-studio/.well-known/openid-configuration'),fetch('http://host.docker.internal:11434/api/tags')]).then(rs=>{if(rs.some(r=>!r.ok))process.exit(1);console.log('PASS: gateway, Keycloak and Ollama connectivity')}).catch(()=>process.exit(1))"
+if ($LASTEXITCODE -ne 0) { throw 'Internal connectivity or authentication check failed.' }
+& kubectl @k exec deploy/frontend -- node -e "fetch('http://api-gateway:8095/api/conversations').then(r=>{if(r.status!==401)process.exit(1);console.log('PASS: anonymous requests rejected')}).catch(()=>process.exit(1))"
+if ($LASTEXITCODE -ne 0) { throw 'Internal connectivity or authentication check failed.' }
 Start-Owned 'k8s-keycloak-forward' $Root 'kubectl --context docker-desktop -n ai-studio-chat port-forward svc/keycloak 8180:8080 --address 127.0.0.1'
 Wait-Http 'http://localhost:8180/realms/ai-studio/.well-known/openid-configuration' -Name 'k8s-keycloak-forward'
 Start-Owned 'k8s-frontend-forward' $Root 'kubectl --context docker-desktop -n ai-studio-chat port-forward svc/frontend 3000:3000 --address 127.0.0.1'
