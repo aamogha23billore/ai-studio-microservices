@@ -1,0 +1,6 @@
+# Reviewed false positives: internal HTTP endpoints, not credentials.
+# Exact historical fingerprints only; all other findings remain enforced.
+420c1d3ed7ec7e376d31a117c0d052c036dc6e20:scripts/local/start-kubernetes-chat.ps1:generic-api-key:39
+420c1d3ed7ec7e376d31a117c0d052c036dc6e20:scripts/local/start-kubernetes-chat.ps1:generic-api-key:41
+19fc5857e88ffc1756187a527757775d4ba2913c:scripts/local/start-kubernetes-chat.ps1:generic-api-key:38
+19fc5857e88ffc1756187a527757775d4ba2913c:scripts/local/start-kubernetes-chat.ps1:generic-api-key:39
